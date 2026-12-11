@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../usuario_model.dart';
+import '../textos_legais.dart';
 import 'IAuthenticationRepository.dart';
 import 'IUserPersistenceRepository.dart';
 
@@ -18,12 +19,21 @@ class CadastroRepository
 
     String uid = userCredential.user!.uid;
 
-    await _firestore.collection('usuarios').doc(uid).set({
-      'uid': uid,
-      'nome': usuario.nome,
-      'email': usuario.email,
-      'criadoEm': Timestamp.now(),
-    });
+    try {
+      await _firestore.collection('usuarios').doc(uid).set({
+        'uid': uid,
+        'nome': usuario.nome,
+        'email': usuario.email,
+        'criadoEm': Timestamp.now(),
+        'termosAceitosEm': FieldValue.serverTimestamp(),
+        'versaoPolitica': TextosLegais.versaoPolitica,
+      });
+    } catch (_) {
+      try {
+        await userCredential.user?.delete();
+      } catch (_) {}
+      rethrow;
+    }
 
     return uid;
   }
@@ -34,11 +44,24 @@ class CadastroRepository
     String nome,
     String email,
   ) async {
-    await FirebaseFirestore.instance.collection('usuarios').doc(uid).set({
-      'uid': uid,
-      'nome': nome,
-      'email': email,
-      'criadoEm': Timestamp.now(),
-    }, SetOptions(merge: true));
+    final referencia = _firestore.collection('usuarios').doc(uid);
+    await _firestore.runTransaction((transacao) async {
+      final existente = await transacao.get(referencia);
+      transacao.set(referencia, {
+        'uid': uid,
+        'nome': nome,
+        'email': email,
+        if (!existente.exists) 'criadoEm': FieldValue.serverTimestamp(),
+        if (existente.data()?['termosAceitosEm'] == null) ...{
+          'termosAceitosEm': FieldValue.serverTimestamp(),
+          'versaoPolitica': TextosLegais.versaoPolitica,
+        },
+      }, SetOptions(merge: true));
+    });
+  }
+
+  Future<bool> possuiAceite(String uid) async {
+    final documento = await _firestore.collection('usuarios').doc(uid).get();
+    return documento.data()?['termosAceitosEm'] != null;
   }
 }

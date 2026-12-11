@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 class ConcursoRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  Future<List<ConcursoModel>> buscarConcursos(String usuarioId) async {
+  Future<List<ConcursoModel>> buscarConcursos(
+    String usuarioId, {
+    bool relancarErro = false,
+  }) async {
     try {
       final snapshot = await _firestore
           .collection('usuarios')
@@ -20,12 +23,17 @@ class ConcursoRepository {
         try {
           concursos.add(ConcursoModel.fromMap(doc.data(), doc.id));
         } catch (e, st) {
-          debugPrint('Concurso ${doc.id} ignorado (dados inválidos): $e\n$st');
+          if (kDebugMode) {
+            debugPrint(
+              'Concurso ${doc.id} ignorado (dados inválidos): $e\n$st',
+            );
+          }
         }
       }
       return concursos;
     } catch (e) {
-      debugPrint('Erro ao buscar concursos: $e');
+      if (kDebugMode) debugPrint('Erro ao buscar concursos: $e');
+      if (relancarErro) rethrow;
       return [];
     }
   }
@@ -39,7 +47,7 @@ class ConcursoRepository {
           .add(concurso.toMap());
       return true;
     } catch (e) {
-      debugPrint('Erro ao salvar: $e');
+      if (kDebugMode) debugPrint('Erro ao salvar: $e');
       return false;
     }
   }
@@ -57,7 +65,7 @@ class ConcursoRepository {
           .update(concurso.toMap());
       return true;
     } catch (e) {
-      debugPrint('Erro ao atualizar: $e');
+      if (kDebugMode) debugPrint('Erro ao atualizar: $e');
       return false;
     }
   }
@@ -72,7 +80,7 @@ class ConcursoRepository {
           .delete();
       return true;
     } catch (e) {
-      debugPrint('Erro ao excluir: $e');
+      if (kDebugMode) debugPrint('Erro ao excluir: $e');
       return false;
     }
   }
@@ -102,21 +110,23 @@ class ConcursoRepository {
 
     final agora = DateTime.now().millisecondsSinceEpoch;
 
-    final operacoes = <(DocumentReference<Map<String, dynamic>>, Map<String, dynamic>)>[
-      (
-        concursoRef,
-        {
-          'id': concursoRef.id,
-          'nome': nome,
-          'cargo': cargo,
-          'dataProva': dataProva,
-          'materias': materiasSelecionadas.join('|'),
-        },
-      ),
-    ];
+    final operacoes =
+        <(DocumentReference<Map<String, dynamic>>, Map<String, dynamic>)>[
+          (
+            concursoRef,
+            {
+              'id': concursoRef.id,
+              'nome': nome,
+              'cargo': cargo,
+              'dataProva': dataProva,
+              'materias': materiasSelecionadas.join('|'),
+            },
+          ),
+        ];
 
     for (final nomeMateria in materiasSelecionadas) {
-      for (final nomeAssunto in assuntosPorMateria[nomeMateria] ?? const <String>[]) {
+      for (final nomeAssunto
+          in assuntosPorMateria[nomeMateria] ?? const <String>[]) {
         operacoes.add((
           concursoRef.collection('assuntos').doc(),
           {
@@ -133,7 +143,11 @@ class ConcursoRepository {
     int operacoesConfirmadas = 0;
 
     try {
-      for (int inicio = 0; inicio < operacoes.length; inicio += limiteOperacoesPorLote) {
+      for (
+        int inicio = 0;
+        inicio < operacoes.length;
+        inicio += limiteOperacoesPorLote
+      ) {
         final fim = min(inicio + limiteOperacoesPorLote, operacoes.length);
         final batch = _firestore.batch();
         for (final (ref, dados) in operacoes.sublist(inicio, fim)) {
@@ -141,22 +155,29 @@ class ConcursoRepository {
         }
         await batch.commit();
         operacoesConfirmadas = fim;
-        debugPrint(
-          'Concurso ${concursoRef.id}: lote '
-          '${inicio ~/ limiteOperacoesPorLote + 1}/$totalLotes gravado '
-          '($fim/${operacoes.length} operações).',
-        );
+        if (kDebugMode) {
+          debugPrint(
+            'Concurso ${concursoRef.id}: lote '
+            '${inicio ~/ limiteOperacoesPorLote + 1}/$totalLotes gravado '
+            '($fim/${operacoes.length} operações).',
+          );
+        }
       }
       return concursoRef.id;
     } catch (e, st) {
       final codigo = e is FirebaseException ? ' [${e.code}]' : '';
-      debugPrint(
-        'Erro no Batch Write do Concurso ${concursoRef.id}$codigo após '
-        '$operacoesConfirmadas/${operacoes.length} operações: $e\n$st',
-      );
+      if (kDebugMode) {
+        debugPrint(
+          'Erro no Batch Write do Concurso ${concursoRef.id}$codigo após '
+          '$operacoesConfirmadas/${operacoes.length} operações: $e\n$st',
+        );
+      }
       if (operacoesConfirmadas > 0) {
         await _desfazerGravacaoParcial(
-          operacoes.sublist(0, operacoesConfirmadas).map((op) => op.$1).toList(),
+          operacoes
+              .sublist(0, operacoesConfirmadas)
+              .map((op) => op.$1)
+              .toList(),
         );
       }
       rethrow;
@@ -169,7 +190,11 @@ class ConcursoRepository {
     List<DocumentReference<Map<String, dynamic>>> refs,
   ) async {
     try {
-      for (int inicio = 0; inicio < refs.length; inicio += limiteOperacoesPorLote) {
+      for (
+        int inicio = 0;
+        inicio < refs.length;
+        inicio += limiteOperacoesPorLote
+      ) {
         final fim = min(inicio + limiteOperacoesPorLote, refs.length);
         final batch = _firestore.batch();
         for (final ref in refs.sublist(inicio, fim)) {
@@ -177,9 +202,11 @@ class ConcursoRepository {
         }
         await batch.commit();
       }
-      debugPrint('Gravação parcial desfeita (${refs.length} documentos).');
+      if (kDebugMode) {
+        debugPrint('Gravação parcial desfeita (${refs.length} documentos).');
+      }
     } catch (e) {
-      debugPrint('Falha ao desfazer gravação parcial: $e');
+      if (kDebugMode) debugPrint('Falha ao desfazer gravação parcial: $e');
     }
   }
 }

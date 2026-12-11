@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 class RevisaoRepository {
@@ -31,7 +31,7 @@ class RevisaoRepository {
           });
       return true;
     } catch (e) {
-      debugPrint('Erro ao agendar revisão manual: $e');
+      if (kDebugMode) debugPrint('Erro ao agendar revisão manual: $e');
       return false;
     }
   }

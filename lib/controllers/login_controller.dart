@@ -3,8 +3,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import '../views/home_view.dart';
+import '../models/repositories/cadastro_repository.dart';
 
 class LoginController {
+  final CadastroRepository _cadastroRepository = CadastroRepository();
   final formKey = GlobalKey<FormState>();
   final emailController = TextEditingController();
   final senhaController = TextEditingController();
@@ -20,6 +22,23 @@ class LoginController {
       context,
       MaterialPageRoute(builder: (context) => const HomeView()),
     );
+  }
+
+  Future<bool> _podeEntrarComRedeSocial(BuildContext context) async {
+    final usuario = FirebaseAuth.instance.currentUser;
+    if (usuario != null &&
+        await _cadastroRepository.possuiAceite(usuario.uid)) {
+      return true;
+    }
+    await FirebaseAuth.instance.signOut();
+    if (context.mounted) {
+      _mostrarMensagem(
+        context,
+        'Para criar ou completar sua conta social, abra Cadastro e aceite os Termos de Uso.',
+        Colors.orange,
+      );
+    }
+    return false;
   }
 
   Future<void> entrarComEmail(BuildContext context) async {
@@ -44,7 +63,7 @@ class LoginController {
 
         _navegarParaHome(context);
       } on FirebaseAuthException catch (e) {
-        String mensagem = 'Erro ao fazer login: $e';
+        String mensagem = 'Não foi possível fazer login.';
 
         if (e.code == 'user-not-found' ||
             e.code == 'wrong-password' ||
@@ -62,16 +81,9 @@ class LoginController {
   Future<void> entrarComGoogle(BuildContext context) async {
     try {
       await GoogleSignIn.instance.initialize();
-      final GoogleSignInAccount? googleUser = await GoogleSignIn.instance
+      final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate();
-
-      if (googleUser == null) {
-        debugPrint('Login com Google cancelado pelo usuário.');
-        return;
-      }
-
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
 
       final clientAuth = await googleUser.authorizationClient.authorizeScopes([
         'email',
@@ -83,6 +95,8 @@ class LoginController {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
+      if (!context.mounted) return;
+      if (!await _podeEntrarComRedeSocial(context)) return;
 
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -101,10 +115,11 @@ class LoginController {
       );
 
       _navegarParaHome(context);
-    } catch (e) {
+    } catch (_) {
+      await FirebaseAuth.instance.signOut();
       if (!context.mounted) return;
 
-      _mostrarMensagem(context, 'Erro ao conectar Google: $e', Colors.red);
+      _mostrarMensagem(context, 'Erro ao conectar Google.', Colors.red);
     }
   }
 
@@ -122,6 +137,8 @@ class LoginController {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
+      if (!context.mounted) return;
+      if (!await _podeEntrarComRedeSocial(context)) return;
 
       if (!context.mounted) return;
 
@@ -134,10 +151,11 @@ class LoginController {
       if (!context.mounted) return;
 
       _navegarParaHome(context);
-    } catch (e) {
+    } catch (_) {
+      await FirebaseAuth.instance.signOut();
       if (!context.mounted) return;
 
-      _mostrarMensagem(context, 'Erro ao conectar Facebook: $e', Colors.red);
+      _mostrarMensagem(context, 'Erro ao conectar Facebook.', Colors.red);
     }
   }
 }

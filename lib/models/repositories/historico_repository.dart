@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 class HistoricoRepository {
@@ -27,7 +27,7 @@ class HistoricoRepository {
 
       return true;
     } catch (e) {
-      debugPrint('Erro no repositório ao salvar histórico: $e');
+      if (kDebugMode) debugPrint('Erro no repositório ao salvar histórico: $e');
       return false;
     }
   }

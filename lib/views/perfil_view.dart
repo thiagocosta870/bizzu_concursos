@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/controllers/perfil_controller.dart';
+import 'package:bizzu_concursos/models/textos_legais.dart';
 import 'package:bizzu_concursos/views/esqueci_senha_view.dart';
 import 'package:bizzu_concursos/views/bem_vindo_view.dart';
 import 'package:bizzu_concursos/views/notificacoes_view.dart';
@@ -19,6 +20,7 @@ class _PerfilViewState extends State<PerfilView> {
   Widget _buildMenuItem({
     required IconData icon,
     required String title,
+    String? subtitle,
     required VoidCallback onTap,
     Color? corDestaque,
   }) {
@@ -35,6 +37,9 @@ class _PerfilViewState extends State<PerfilView> {
       child: ListTile(
         leading: Icon(icon, color: corIcone),
         title: Text(title, style: TextStyle(color: corBase, fontSize: 16)),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, style: const TextStyle(color: Colors.white54)),
         trailing: Icon(Icons.arrow_forward_ios, color: corBase, size: 16),
         onTap: onTap,
       ),
@@ -50,8 +55,8 @@ class _PerfilViewState extends State<PerfilView> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setStateDialog) {
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setStateDialog) {
           return AlertDialog(
             backgroundColor: const Color(0xFF101820),
             title: const Text(
@@ -87,7 +92,7 @@ class _PerfilViewState extends State<PerfilView> {
             actions: [
               if (!salvando)
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.pop(dialogContext),
                   child: const Text(
                     'Cancelar',
                     style: TextStyle(color: Colors.grey),
@@ -109,8 +114,8 @@ class _PerfilViewState extends State<PerfilView> {
                         final sucesso = await _controller.atualizarNome(
                           nomeController.text,
                         );
-                        if (mounted) {
-                          Navigator.pop(context);
+                        if (dialogContext.mounted && mounted) {
+                          Navigator.pop(dialogContext);
                           if (sucesso) {
                             setState(() {});
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -164,7 +169,7 @@ class _PerfilViewState extends State<PerfilView> {
             ),
             SizedBox(height: 16),
             SelectableText(
-              'suporte@bizzuconcursos.com.br',
+              TextosLegais.contatoPrivacidade,
               style: TextStyle(
                 color: AppCores.amareloBizzu,
                 fontWeight: FontWeight.bold,
@@ -264,7 +269,7 @@ class _PerfilViewState extends State<PerfilView> {
           ],
         ),
         content: const Text(
-          'Esta ação é IRREVERSÍVEL. Todo o seu histórico de estudos, concursos e dados salvos serão permanentemente apagados.\n\nDeseja confirmar a exclusão?',
+          'Esta ação é IRREVERSÍVEL. Serão removidos concursos, assuntos, histórico de estudos, revisões, materiais e notificações associados à conta.\n\nDeseja confirmar a exclusão?',
           style: TextStyle(color: Colors.white70),
         ),
         actions: [
@@ -289,6 +294,33 @@ class _PerfilViewState extends State<PerfilView> {
 
     if (confirmacao2 != true || !mounted) return;
 
+    String? senha;
+    if (_controller.usaSenha) {
+      var senhaDigitada = '';
+      senha = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Confirme sua senha'),
+          content: TextField(
+            onChanged: (valor) => senhaDigitada = valor,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Senha atual'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, senhaDigitada),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      );
+      if (senha == null || senha.isEmpty || !mounted) return;
+    }
+
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -297,13 +329,14 @@ class _PerfilViewState extends State<PerfilView> {
       ),
     );
 
-    final erroExclusao = await _controller.excluirConta();
+    final erroExclusao = await _controller.excluirConta(senha: senha);
 
     if (!mounted) return;
     Navigator.pop(context);
 
     if (erroExclusao == null) {
       await FirebaseAuth.instance.signOut();
+      if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => const BemVindoView()),
@@ -429,7 +462,6 @@ class _PerfilViewState extends State<PerfilView> {
                 );
               },
             ),
-
             const SizedBox(height: 32),
 
             const Text(
@@ -451,11 +483,7 @@ class _PerfilViewState extends State<PerfilView> {
               title: 'Termos de Uso',
               onTap: () => _exibirDialogoTextoLongo(
                 'Termos de Uso',
-                'Bem-vindo ao Bizzu Concursos!\n\n'
-                    '1. O Aplicativo: O Bizzu Concursos é uma ferramenta de gestão de estudos e produtividade, criada para ajudar você a cronometrar seu tempo e organizar a sua evolução nos editais.\n\n'
-                    '2. Uso da Conta: Você é inteiramente responsável por manter a segurança da sua conta e senha. Não compartilhe seu acesso com terceiros.\n\n'
-                    '3. Disponibilidade: O aplicativo depende de conexão com a internet para salvar e sincronizar seus dados em nuvem de forma segura. Trabalhamos constantemente para manter tudo sempre online, mas podem ocorrer instabilidades temporárias ou manutenções.\n\n'
-                    '4. Encerramento: Você é livre para parar de utilizar o aplicativo a qualquer momento e pode solicitar a exclusão de todos os seus dados.',
+                TextosLegais.termosDeUso,
               ),
             ),
             _buildMenuItem(
@@ -463,11 +491,7 @@ class _PerfilViewState extends State<PerfilView> {
               title: 'Política de Privacidade',
               onTap: () => _exibirDialogoTextoLongo(
                 'Política de Privacidade',
-                'A sua privacidade é um pilar importante para o Bizzu Concursos.\n\n'
-                    '1. Dados Coletados: Coletamos apenas as informações estritamente necessárias para o funcionamento do aplicativo: seu nome, e-mail e os dados da sua rotina de estudos (concursos, matérias, assuntos concluídos e tempo cronometrado).\n\n'
-                    '2. Como Usamos: Seus dados são usados exclusivamente para gerar os seus gráficos de desempenho e organizar o seu progresso pessoal. Não vendemos, alugamos ou compartilhamos suas informações com terceiros.\n\n'
-                    '3. Armazenamento Seguro: Seus dados são armazenados de forma criptografada e segura utilizando os servidores em nuvem do Firebase (tecnologia do Google).\n\n'
-                    '4. Seus Direitos: A qualquer momento, você possui o direito de editar as suas informações de perfil ou excluir permanentemente a sua conta.',
+                TextosLegais.politicaDePrivacidade,
               ),
             ),
 

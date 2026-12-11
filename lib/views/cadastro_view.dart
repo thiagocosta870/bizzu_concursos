@@ -3,6 +3,7 @@ import 'package:bizzu_concursos/controllers/cadastro_controller.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/strategies/auth_strategy.dart';
 import 'package:bizzu_concursos/utils/validadores.dart';
+import 'package:bizzu_concursos/models/textos_legais.dart';
 
 class CadastroView extends StatefulWidget {
   const CadastroView({super.key});
@@ -15,6 +16,23 @@ class _CadastroViewState extends State<CadastroView> {
   final CadastroController _controller = CadastroController();
   bool _isLoading = false;
   bool _ocultarSenha = true;
+  bool _aceitouTermos = false;
+
+  void _mostrarTextoLegal(String titulo, String texto) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(titulo),
+        content: SingleChildScrollView(child: Text(texto)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );
+  }
 
   static const double espacoGrande = 35.0;
   static const double espacoMedio = 32.0;
@@ -187,13 +205,51 @@ class _CadastroViewState extends State<CadastroView> {
                               ),
                               validator: ValidadorSenha().validar,
                             ),
-                            const SizedBox(height: espacoMedio),
+                            const SizedBox(height: espacoPequeno),
+                            CheckboxListTile(
+                              value: _aceitouTermos,
+                              onChanged: _isLoading
+                                  ? null
+                                  : (valor) => setState(
+                                      () => _aceitouTermos = valor ?? false,
+                                    ),
+                              title: const Text(
+                                'Li e aceito os Termos de Uso e estou ciente da Política de Privacidade.',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                              controlAffinity: ListTileControlAffinity.leading,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            Wrap(
+                              children: [
+                                TextButton(
+                                  onPressed: () => _mostrarTextoLegal(
+                                    'Termos de Uso',
+                                    TextosLegais.termosDeUso,
+                                  ),
+                                  child: const Text('Termos de Uso'),
+                                ),
+                                TextButton(
+                                  onPressed: () => _mostrarTextoLegal(
+                                    'Política de Privacidade',
+                                    TextosLegais.politicaDePrivacidade,
+                                  ),
+                                  child: const Text('Política de Privacidade'),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: espacoPequeno),
                             ElevatedButton(
-                              onPressed: () {
-                                _executarComLoading(() async {
-                                  await _controller.finalizarCadastro(context);
-                                });
-                              },
+                              onPressed: !_aceitouTermos || _isLoading
+                                  ? null
+                                  : () {
+                                      _executarComLoading(() async {
+                                        await _controller.finalizarCadastro(
+                                          context,
+                                          aceitouTermos: _aceitouTermos,
+                                        );
+                                      });
+                                    },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color(0xFF415A77),
                                 padding: const EdgeInsets.symmetric(
@@ -245,14 +301,18 @@ class _CadastroViewState extends State<CadastroView> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 IconButton(
-                                  onPressed: () {
-                                    _executarComLoading(() async {
-                                      await _controller.autenticarComRedeSocial(
-                                        context,
-                                        AuthGoogleStrategy(),
-                                      );
-                                    });
-                                  },
+                                  onPressed: !_aceitouTermos || _isLoading
+                                      ? null
+                                      : () {
+                                          _executarComLoading(() async {
+                                            await _controller
+                                                .autenticarComRedeSocial(
+                                                  context,
+                                                  AuthGoogleStrategy(),
+                                                  aceitouTermos: _aceitouTermos,
+                                                );
+                                          });
+                                        },
                                   icon: const Icon(
                                     Icons.g_mobiledata,
                                     size: 40,
@@ -266,14 +326,18 @@ class _CadastroViewState extends State<CadastroView> {
                                 ),
                                 const SizedBox(width: espacoGrande),
                                 IconButton(
-                                  onPressed: () {
-                                    _executarComLoading(() async {
-                                      await _controller.autenticarComRedeSocial(
-                                        context,
-                                        AuthFacebookStrategy(),
-                                      );
-                                    });
-                                  },
+                                  onPressed: !_aceitouTermos || _isLoading
+                                      ? null
+                                      : () {
+                                          _executarComLoading(() async {
+                                            await _controller
+                                                .autenticarComRedeSocial(
+                                                  context,
+                                                  AuthFacebookStrategy(),
+                                                  aceitouTermos: _aceitouTermos,
+                                                );
+                                          });
+                                        },
                                   icon: const Icon(Icons.facebook, size: 40),
                                   style: IconButton.styleFrom(
                                     backgroundColor: Colors.white,

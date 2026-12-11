@@ -3,6 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/controllers/revisao_controller.dart';
 import 'package:bizzu_concursos/views/timer_estudo_view.dart';
+import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
+import 'package:bizzu_concursos/models/material_estudo_model.dart';
+import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
 
 class RevisoesView extends StatefulWidget {
   const RevisoesView({super.key});
@@ -13,8 +16,15 @@ class RevisoesView extends StatefulWidget {
 
 class _RevisoesViewState extends State<RevisoesView> {
   final RevisaoController _controller = RevisaoController();
+  late final Stream<List<MaterialEstudoModel>> _materiais;
   DateTime _dataSelecionada = DateTime.now();
   final Set<String> _excluindoIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _materiais = MaterialEstudoController().streamMateriais();
+  }
 
   bool _isHoje(DateTime data) {
     final hoje = DateTime.now();
@@ -277,264 +287,255 @@ class _RevisoesViewState extends State<RevisoesView> {
           ),
 
           Expanded(
-            child: StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
-              stream: _controller.streamRevisoesPorData(_dataSelecionada),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(
-                    child: Text(
-                      'Erro ao carregar',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  );
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator.adaptive(
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        AppCores.amareloBizzu,
-                      ),
-                    ),
-                  );
-                }
-
-                final docs =
-                    snapshot.data
-                        ?.where((doc) => !_excluindoIds.contains(doc.id))
-                        .toList() ??
-                    [];
-
-                if (docs.isEmpty) {
-                  return _buildEmptyState();
-                }
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(20, 10, 20, 0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.swipe_left,
-                            color: Colors.white38,
-                            size: 16,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Deslize para a esquerda para apagar',
-                            style: TextStyle(
-                              color: Colors.white38,
-                              fontSize: 13,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.all(20),
-                        itemCount: docs.length,
-                        itemBuilder: (context, index) {
-                          final data = docs[index].data();
-                          final id = docs[index].id;
-                          final concluida = data['concluido'] == true;
-                          final dataAgendada =
-                              DateTime.fromMillisecondsSinceEpoch(
-                                data['dataAgendada'] as int,
-                              );
-                          final atrasada =
-                              _isHoje(_dataSelecionada) &&
-                              dataAgendada.isBefore(
-                                DateTime(
-                                  _dataSelecionada.year,
-                                  _dataSelecionada.month,
-                                  _dataSelecionada.day,
-                                ),
-                              );
-
-                          return Dismissible(
-                            key: Key(id),
-                            direction: DismissDirection.endToStart,
-                            confirmDismiss: (_) => _confirmarExclusao(),
-                            onDismissed: (_) => _excluirRevisao(id),
-                            background: Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              decoration: BoxDecoration(
-                                color: Colors.redAccent,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.only(right: 20),
-                              child: const Icon(
-                                Icons.delete,
-                                color: Colors.white,
-                              ),
-                            ),
-                            child: Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              child: Material(
-                                color: const Color(0xFF101820),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  side: BorderSide(
-                                    color: concluida
-                                        ? Colors.white12
-                                        : AppCores.amareloBizzu,
-                                  ),
-                                ),
-                                child: ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 12,
-                                  ),
-                                  title: Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 8,
-                                    runSpacing: 4,
-                                    children: [
-                                      Text(
-                                        data['materia'] as String? ?? '',
-                                        style: TextStyle(
-                                          color: concluida
-                                              ? Colors.white54
-                                              : AppCores.amareloBizzu,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      if (concluida)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.08,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                          ),
-                                          child: const Text(
-                                            'Concluída',
-                                            style: TextStyle(
-                                              color: Colors.white54,
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          data['assunto'] as String? ?? '',
-                                          style: TextStyle(
-                                            color: concluida
-                                                ? Colors.white54
-                                                : Colors.white,
-                                            fontSize: 16,
-                                            decoration: concluida
-                                                ? TextDecoration.lineThrough
-                                                : null,
-                                            decorationColor: concluida
-                                                ? Colors.white54
-                                                : null,
-                                          ),
-                                        ),
-                                        if (atrasada) ...[
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            'Agendada para ${_formatarDataVisual(dataAgendada)}',
-                                            style: const TextStyle(
-                                              color: Colors.white38,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        icon: const Icon(
-                                          Icons.play_circle_outline,
-                                          color: Colors.white,
-                                          size: 28,
-                                        ),
-                                        tooltip: 'Revisar Agora',
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  TimerEstudoView(
-                                                    concursoId:
-                                                        data['concursoId']
-                                                            as String? ??
-                                                        '',
-                                                    materia:
-                                                        data['materia']
-                                                            as String? ??
-                                                        '',
-                                                    assunto:
-                                                        data['assunto']
-                                                            as String? ??
-                                                        '',
-                                                    revisaoId: id,
-                                                  ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                      IconButton(
-                                        icon: Icon(
-                                          concluida
-                                              ? Icons.check_circle
-                                              : Icons.check_circle_outline,
-                                          color: concluida
-                                              ? Colors.greenAccent
-                                              : AppCores.amareloBizzu,
-                                          size: 28,
-                                        ),
-                                        tooltip: concluida
-                                            ? 'Reabrir revisão'
-                                            : 'Marcar como feito',
-                                        onPressed: () => concluida
-                                            ? _reabrirRevisao(id)
-                                            : _confirmarConclusao(
-                                                id,
-                                                data['assunto'] as String? ??
-                                                    '',
-                                              ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                );
-              },
+            child: StreamBuilder<List<MaterialEstudoModel>>(
+              stream: _materiais,
+              builder: (context, materiaisSnapshot) =>
+                  _buildRevisoes(materiaisSnapshot.data ?? const []),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildRevisoes(List<MaterialEstudoModel> materiais) {
+    return StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+      stream: _controller.streamRevisoesPorData(_dataSelecionada),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Text(
+              'Erro ao carregar',
+              style: TextStyle(color: Colors.red),
+            ),
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator.adaptive(
+              valueColor: AlwaysStoppedAnimation<Color>(AppCores.amareloBizzu),
+            ),
+          );
+        }
+
+        final docs =
+            snapshot.data
+                ?.where((doc) => !_excluindoIds.contains(doc.id))
+                .toList() ??
+            [];
+
+        if (docs.isEmpty) {
+          return _buildEmptyState();
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.swipe_left, color: Colors.white38, size: 16),
+                  SizedBox(width: 8),
+                  Text(
+                    'Deslize para a esquerda para apagar',
+                    style: TextStyle(
+                      color: Colors.white38,
+                      fontSize: 13,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.all(20),
+                itemCount: docs.length,
+                itemBuilder: (context, index) {
+                  final data = docs[index].data();
+                  final id = docs[index].id;
+                  final concluida = data['concluido'] == true;
+                  final dataAgendada = DateTime.fromMillisecondsSinceEpoch(
+                    data['dataAgendada'] as int,
+                  );
+                  final atrasada =
+                      _isHoje(_dataSelecionada) &&
+                      dataAgendada.isBefore(
+                        DateTime(
+                          _dataSelecionada.year,
+                          _dataSelecionada.month,
+                          _dataSelecionada.day,
+                        ),
+                      );
+                  final links = MaterialEstudoController.materiaisDoAssunto(
+                    materiais,
+                    data['materia'] as String? ?? '',
+                    data['assunto'] as String? ?? '',
+                  );
+
+                  return Dismissible(
+                    key: Key(id),
+                    direction: DismissDirection.endToStart,
+                    confirmDismiss: (_) => _confirmarExclusao(),
+                    onDismissed: (_) => _excluirRevisao(id),
+                    background: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20),
+                      child: const Icon(Icons.delete, color: Colors.white),
+                    ),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Material(
+                        color: const Color(0xFF101820),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(
+                            color: concluida
+                                ? Colors.white12
+                                : AppCores.amareloBizzu,
+                          ),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          title: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              Text(
+                                data['materia'] as String? ?? '',
+                                style: TextStyle(
+                                  color: concluida
+                                      ? Colors.white54
+                                      : AppCores.amareloBizzu,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              if (concluida)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    'Concluída',
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  data['assunto'] as String? ?? '',
+                                  style: TextStyle(
+                                    color: concluida
+                                        ? Colors.white54
+                                        : Colors.white,
+                                    fontSize: 16,
+                                    decoration: concluida
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    decorationColor: concluida
+                                        ? Colors.white54
+                                        : null,
+                                  ),
+                                ),
+                                if (atrasada) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Agendada para ${_formatarDataVisual(dataAgendada)}',
+                                    style: const TextStyle(
+                                      color: Colors.white38,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (links.isNotEmpty)
+                                AtalhoMaterial(materiais: links),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.play_circle_outline,
+                                  color: Colors.white,
+                                  size: 28,
+                                ),
+                                tooltip: 'Revisar Agora',
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => TimerEstudoView(
+                                        concursoId:
+                                            data['concursoId'] as String? ?? '',
+                                        materia:
+                                            data['materia'] as String? ?? '',
+                                        assunto:
+                                            data['assunto'] as String? ?? '',
+                                        revisaoId: id,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  concluida
+                                      ? Icons.check_circle
+                                      : Icons.check_circle_outline,
+                                  color: concluida
+                                      ? Colors.greenAccent
+                                      : AppCores.amareloBizzu,
+                                  size: 28,
+                                ),
+                                tooltip: concluida
+                                    ? 'Reabrir revisão'
+                                    : 'Marcar como feito',
+                                onPressed: () => concluida
+                                    ? _reabrirRevisao(id)
+                                    : _confirmarConclusao(
+                                        id,
+                                        data['assunto'] as String? ?? '',
+                                      ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

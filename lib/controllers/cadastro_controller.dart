@@ -34,7 +34,18 @@ class CadastroController {
     _alertaServico.exibir(context, mensagem, isErro: isErro);
   }
 
-  Future<void> finalizarCadastro(BuildContext context) async {
+  Future<void> finalizarCadastro(
+    BuildContext context, {
+    required bool aceitouTermos,
+  }) async {
+    if (!aceitouTermos) {
+      _mostrarAlertaVisual(
+        context,
+        'Aceite os Termos de Uso para continuar.',
+        Colors.red,
+      );
+      return;
+    }
     if (formKey.currentState!.validate()) {
       try {
         final novoUsuario = UsuarioModel(
@@ -43,20 +54,14 @@ class CadastroController {
           senha: senhaController.text.trim(),
         );
 
-        String uid = await _repository.cadastrarUsuarioComEmail(novoUsuario);
-
-        debugPrint('SUCESSO COMPLETO!');
-        debugPrint('Usuário criado e salvo no Firestore com UID: $uid');
+        await _repository.cadastrarUsuarioComEmail(novoUsuario);
 
         try {
           await FirebaseAnalytics.instance.logEvent(
             name: 'sign_up',
             parameters: {'metodo': 'Email'},
           );
-          debugPrint('ANALYTICS: Cadastro com E-mail registrado');
-        } catch (e) {
-          debugPrint('ANALYTICS ERRO: $e');
-        }
+        } catch (_) {}
 
         if (!context.mounted) return;
 
@@ -79,7 +84,7 @@ class CadastroController {
           MaterialPageRoute(builder: (context) => const LoginView()),
         );
       } on FirebaseAuthException catch (e) {
-        String mensagem = 'Erro ao realizar cadastro: $e';
+        String mensagem = 'Não foi possível realizar o cadastro.';
 
         if (e.code == 'weak-password') {
           mensagem =
@@ -90,51 +95,47 @@ class CadastroController {
           mensagem = 'O formato do e-mail é inválido.';
         }
 
-        debugPrint(mensagem);
         _mostrarAlertaVisual(context, mensagem, Colors.red);
-      } catch (e) {
-        debugPrint('Erro desconhecido ao salvar usuário: $e');
+      } catch (_) {
         _mostrarAlertaVisual(
           context,
           'Ocorreu um erro inesperado. Verifique sua conexão e tente novamente.',
           Colors.red,
         );
       }
-    } else {
-      debugPrint('Bloqueado: O usuário preencheu algo errado.');
     }
   }
 
   Future<void> autenticarComRedeSocial(
     BuildContext context,
-    AuthStrategy estrategia,
-  ) async {
+    AuthStrategy estrategia, {
+    required bool aceitouTermos,
+  }) async {
+    if (!aceitouTermos) {
+      _mostrarAlertaVisual(
+        context,
+        'Aceite os Termos de Uso para continuar.',
+        Colors.red,
+      );
+      return;
+    }
     try {
       UserCredential userCredential = await estrategia.autenticar();
-      String uid = userCredential.user?.uid ?? '';
+      final usuario = userCredential.user;
+      if (usuario == null) throw StateError('Usuário não autenticado.');
 
       await _repository.salvarUsuarioNoFirestore(
-        uid,
-        userCredential.user?.displayName ?? 'Usuário',
-        userCredential.user?.email ?? '',
+        usuario.uid,
+        usuario.displayName ?? 'Usuário',
+        usuario.email ?? '',
       );
-
-      debugPrint(
-        '--- SUCESSO COMPLETO COM ${estrategia.nomeProvedor.toUpperCase()}! ---',
-      );
-      debugPrint('UID: $uid | Nome: ${userCredential.user?.displayName}');
 
       try {
         await FirebaseAnalytics.instance.logEvent(
           name: 'login_rede_social',
           parameters: {'metodo': estrategia.nomeProvedor},
         );
-        debugPrint(
-          ' ANALYTICS: Login com ${estrategia.nomeProvedor} registrado!',
-        );
-      } catch (e) {
-        debugPrint(' ANALYTICS ERRO: $e');
-      }
+      } catch (_) {}
 
       if (!context.mounted) return;
       _mostrarAlertaVisual(
@@ -148,10 +149,14 @@ class CadastroController {
         context,
         MaterialPageRoute(builder: (context) => const HomeView()),
       );
-    } catch (e) {
-      debugPrint('Erro ao cadastrar com a rede social: $e');
+    } catch (_) {
+      await FirebaseAuth.instance.signOut();
       if (!context.mounted) return;
-      _mostrarAlertaVisual(context, 'Erro ao conectar: $e', Colors.red);
+      _mostrarAlertaVisual(
+        context,
+        'Não foi possível conectar a conta social.',
+        Colors.red,
+      );
     }
   }
 

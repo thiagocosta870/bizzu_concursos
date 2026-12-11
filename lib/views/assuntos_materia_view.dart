@@ -4,6 +4,9 @@ import 'package:bizzu_concursos/models/concurso_model.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/timer_estudo_view.dart';
 import 'package:bizzu_concursos/controllers/assunto_controller.dart';
+import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
+import 'package:bizzu_concursos/models/material_estudo_model.dart';
+import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
 
 class AssuntosMateriaView extends StatefulWidget {
   final ConcursoModel concurso;
@@ -21,6 +24,13 @@ class AssuntosMateriaView extends StatefulWidget {
 
 class _AssuntosMateriaViewState extends State<AssuntosMateriaView> {
   final AssuntoController _controller = AssuntoController();
+  late final Stream<List<MaterialEstudoModel>> _materiais;
+
+  @override
+  void initState() {
+    super.initState();
+    _materiais = MaterialEstudoController().streamMateriais();
+  }
 
   void _exibirDialogoNovoAssunto() {
     final TextEditingController assuntoController = TextEditingController();
@@ -44,7 +54,7 @@ class _AssuntosMateriaViewState extends State<AssuntosMateriaView> {
               hintStyle: const TextStyle(color: Colors.white54),
               enabledBorder: UnderlineInputBorder(
                 borderSide: BorderSide(
-                  color: AppCores.amareloBizzu.withOpacity(0.5),
+                  color: AppCores.amareloBizzu.withValues(alpha: 0.5),
                 ),
               ),
               focusedBorder: const UnderlineInputBorder(
@@ -73,7 +83,7 @@ class _AssuntosMateriaViewState extends State<AssuntosMateriaView> {
                     assuntoController.text.trim(),
                   );
                 }
-                if (mounted) Navigator.pop(context);
+                if (context.mounted) Navigator.pop(context);
               },
               child: const Text(
                 'Adicionar',
@@ -147,160 +157,182 @@ class _AssuntosMateriaViewState extends State<AssuntosMateriaView> {
         ),
       ),
       body: SafeArea(
-        child: StreamBuilder<QuerySnapshot>(
-          stream: _controller.streamAssuntos(
-            widget.concurso.id ?? '',
-            widget.nomeMateria,
-          ),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Center(
-                child: Text(
-                  'Erro ao carregar assuntos.',
-                  style: TextStyle(color: Colors.red),
-                ),
-              );
-            }
-
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: AppCores.amareloBizzu),
-              );
-            }
-
-            if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.library_books,
-                      size: 64,
-                      color: Colors.white24,
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Nenhum assunto cadastrado',
-                      style: TextStyle(color: Colors.white70, fontSize: 16),
-                    ),
-                    const SizedBox(height: 24),
-                    ElevatedButton.icon(
-                      onPressed: _exibirDialogoNovoAssunto,
-                      icon: const Icon(Icons.add, color: Colors.black),
-                      label: const Text(
-                        'Adicionar Assunto',
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppCores.amareloBizzu,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            final assuntos = snapshot.data!.docs;
-            assuntos.sort((a, b) {
-              final dataA = (a.data() as Map<String, dynamic>)['criadoEm'] ?? 0;
-              final dataB = (b.data() as Map<String, dynamic>)['criadoEm'] ?? 0;
-              return dataA.compareTo(dataB);
-            });
-
-            return ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: assuntos.length,
-              itemBuilder: (context, index) {
-                final doc = assuntos[index];
-                final data = doc.data() as Map<String, dynamic>;
-                final isConcluido = data['concluido'] ?? false;
-                final nomeAssunto = data['nome'];
-                final assuntoId = doc.id;
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF101820),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isConcluido
-                          ? AppCores.amareloBizzu.withOpacity(0.3)
-                          : Colors.white12,
-                    ),
-                  ),
-                  child: ListTile(
-                    title: Text(
-                      nomeAssunto,
-                      style: TextStyle(
-                        color: isConcluido ? Colors.grey : Colors.white,
-                        decoration: isConcluido
-                            ? TextDecoration.lineThrough
-                            : null,
-                      ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.play_circle_outline,
-                            color: AppCores.amareloBizzu,
-                            size: 24,
-                          ),
-                          tooltip: 'Estudar',
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => TimerEstudoView(
-                                  concursoId: widget.concurso.id ?? '',
-                                  materia: widget.nomeMateria,
-                                  assunto: nomeAssunto,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            color: Colors.redAccent,
-                            size: 20,
-                          ),
-                          tooltip: 'Excluir',
-                          onPressed: () =>
-                              _confirmarExclusaoAssunto(assuntoId, nomeAssunto),
-                        ),
-                        IconButton(
-                          icon: Icon(
-                            isConcluido
-                                ? Icons.check_circle
-                                : Icons.radio_button_unchecked,
-                            color: isConcluido
-                                ? AppCores.amareloBizzu
-                                : Colors.white24,
-                          ),
-                          tooltip: isConcluido ? 'Desmarcar' : 'Concluir',
-                          onPressed: () {
-                            if (widget.concurso.id != null) {
-                              _controller.alternarStatusConcluido(
-                                widget.concurso.id!,
-                                assuntoId,
-                                isConcluido,
-                              );
-                            }
-                          },
-                        ),
-                      ],
-                    ),
+        child: StreamBuilder<List<MaterialEstudoModel>>(
+          stream: _materiais,
+          builder: (context, materiaisSnapshot) => StreamBuilder<QuerySnapshot>(
+            stream: _controller.streamAssuntos(
+              widget.concurso.id ?? '',
+              widget.nomeMateria,
+            ),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(
+                  child: Text(
+                    'Erro ao carregar assuntos.',
+                    style: TextStyle(color: Colors.red),
                   ),
                 );
-              },
-            );
-          },
+              }
+
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: CircularProgressIndicator(
+                    color: AppCores.amareloBizzu,
+                  ),
+                );
+              }
+
+              if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.library_books,
+                        size: 64,
+                        color: Colors.white24,
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Nenhum assunto cadastrado',
+                        style: TextStyle(color: Colors.white70, fontSize: 16),
+                      ),
+                      const SizedBox(height: 24),
+                      ElevatedButton.icon(
+                        onPressed: _exibirDialogoNovoAssunto,
+                        icon: const Icon(Icons.add, color: Colors.black),
+                        label: const Text(
+                          'Adicionar Assunto',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppCores.amareloBizzu,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              final assuntos = snapshot.data!.docs;
+              final materiais =
+                  materiaisSnapshot.data ?? const <MaterialEstudoModel>[];
+              assuntos.sort((a, b) {
+                final dataA =
+                    (a.data() as Map<String, dynamic>)['criadoEm'] ?? 0;
+                final dataB =
+                    (b.data() as Map<String, dynamic>)['criadoEm'] ?? 0;
+                return dataA.compareTo(dataB);
+              });
+
+              return ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: assuntos.length,
+                itemBuilder: (context, index) {
+                  final doc = assuntos[index];
+                  final data = doc.data() as Map<String, dynamic>;
+                  final isConcluido = data['concluido'] ?? false;
+                  final nomeAssunto = data['nome'] as String? ?? '';
+                  final links = MaterialEstudoController.materiaisDoAssunto(
+                    materiais,
+                    widget.nomeMateria,
+                    nomeAssunto,
+                  );
+                  final assuntoId = doc.id;
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101820),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: isConcluido
+                            ? AppCores.amareloBizzu.withValues(alpha: 0.3)
+                            : Colors.white12,
+                      ),
+                    ),
+                    child: ListTile(
+                      title: Text(
+                        nomeAssunto,
+                        style: TextStyle(
+                          color: isConcluido ? Colors.grey : Colors.white,
+                          decoration: isConcluido
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                      subtitle: links.isEmpty
+                          ? null
+                          : Align(
+                              alignment: Alignment.centerLeft,
+                              child: AtalhoMaterial(materiais: links),
+                            ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(
+                              Icons.play_circle_outline,
+                              color: AppCores.amareloBizzu,
+                              size: 24,
+                            ),
+                            tooltip: 'Estudar',
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => TimerEstudoView(
+                                    concursoId: widget.concurso.id ?? '',
+                                    materia: widget.nomeMateria,
+                                    assunto: nomeAssunto,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.redAccent,
+                              size: 20,
+                            ),
+                            tooltip: 'Excluir',
+                            onPressed: () => _confirmarExclusaoAssunto(
+                              assuntoId,
+                              nomeAssunto,
+                            ),
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              isConcluido
+                                  ? Icons.check_circle
+                                  : Icons.radio_button_unchecked,
+                              color: isConcluido
+                                  ? AppCores.amareloBizzu
+                                  : Colors.white24,
+                            ),
+                            tooltip: isConcluido ? 'Desmarcar' : 'Concluir',
+                            onPressed: () {
+                              if (widget.concurso.id != null) {
+                                _controller.alternarStatusConcluido(
+                                  widget.concurso.id!,
+                                  assuntoId,
+                                  isConcluido,
+                                );
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton(

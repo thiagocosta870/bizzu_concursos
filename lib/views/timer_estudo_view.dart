@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/controllers/timer_estudo_controller.dart';
+import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
+import 'package:bizzu_concursos/views/widgets/finalizar_estudo_dialog.dart';
 
 class TimerEstudoView extends StatefulWidget {
   final String concursoId;
@@ -23,6 +25,8 @@ class TimerEstudoView extends StatefulWidget {
 class _TimerEstudoViewState extends State<TimerEstudoView>
     with WidgetsBindingObserver {
   final TimerEstudoController _controller = TimerEstudoController();
+  final MaterialEstudoController _materialController =
+      MaterialEstudoController();
 
   @override
   void initState() {
@@ -66,113 +70,33 @@ class _TimerEstudoViewState extends State<TimerEstudoView>
     }
   }
 
-  void _finalizarEstudo() {
+  Future<void> _finalizarEstudo() async {
     if (_controller.estaRodando) _controller.pausarTimer();
-
     final tempoEstudado = _controller.obterTempoTotal();
-    final minutos = tempoEstudado.inMinutes;
-    DateTime? dataSelecionada;
-
-    showDialog(
+    final messenger = ScaffoldMessenger.of(context);
+    final erroMaterial = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setStateDialog) => AlertDialog(
-          backgroundColor: const Color(0xFF101820),
-          title: const Text(
-            'Finalizar estudo?',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Você estudou $minutos minuto(s) de ${widget.materia}.\nAssunto: ${widget.assunto}',
-                style: const TextStyle(color: Colors.white70),
-              ),
-              const SizedBox(height: 24),
-              OutlinedButton.icon(
-                icon: const Icon(
-                  Icons.calendar_month,
-                  color: AppCores.amareloBizzu,
-                ),
-                label: Text(
-                  dataSelecionada == null
-                      ? 'Agendar próxima revisão (Opcional)'
-                      : 'Revisão: ${dataSelecionada!.day.toString().padLeft(2, '0')}/${dataSelecionada!.month.toString().padLeft(2, '0')}/${dataSelecionada!.year}',
-                  style: const TextStyle(color: Colors.white),
-                  textAlign: TextAlign.center,
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  side: const BorderSide(color: AppCores.amareloBizzu),
-                ),
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now().add(const Duration(days: 1)),
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                    builder: (context, child) {
-                      return Theme(
-                        data: ThemeData.dark().copyWith(
-                          colorScheme: const ColorScheme.dark(
-                            primary: AppCores.amareloBizzu,
-                            onPrimary: Colors.black,
-                            surface: Color(0xFF101820),
-                            onSurface: Colors.white,
-                          ),
-                        ),
-                        child: child!,
-                      );
-                    },
-                  );
-                  if (picked != null) {
-                    setStateDialog(() => dataSelecionada = picked);
-                  }
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Voltar', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppCores.amareloBizzu,
-              ),
-              onPressed: () async {
-                final navigator = Navigator.of(context);
-
-                await _controller.salvarTempoDeEstudo(
-                  concursoId: widget.concursoId,
-                  materia: widget.materia,
-                  assunto: widget.assunto,
-                  minutosEstudados: minutos,
-                  revisaoId: widget.revisaoId,
-                  dataProximaRevisao: dataSelecionada,
-                );
-
-                if (mounted) {
-                  navigator.pop();
-                  navigator.pop(tempoEstudado);
-                }
-              },
-              child: const Text(
-                'Salvar e Sair',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (context) => FinalizarEstudoDialog(
+        timerController: _controller,
+        materialController: _materialController,
+        concursoId: widget.concursoId,
+        materia: widget.materia,
+        assunto: widget.assunto,
+        revisaoId: widget.revisaoId,
+        minutos: tempoEstudado.inMinutes,
       ),
     );
+    if (!mounted || erroMaterial == null) return;
+    Navigator.of(context).pop(tempoEstudado);
+    if (erroMaterial) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Estudo salvo, mas não foi possível salvar o link.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
   }
 
   @override
@@ -193,6 +117,7 @@ class _TimerEstudoViewState extends State<TimerEstudoView>
             }
           },
           child: Scaffold(
+            resizeToAvoidBottomInset: false,
             backgroundColor: const Color(0xFF02080C),
             appBar: AppBar(
               backgroundColor: Colors.transparent,

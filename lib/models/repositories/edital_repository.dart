@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter/foundation.dart';
 
 /// Falha ao se comunicar com a `api-bizzu-concursos`.
 ///
@@ -31,27 +30,20 @@ class EditalRepository {
     try {
       response = await http.get(uri, headers: _headers).timeout(_timeout);
     } on TimeoutException {
-      debugPrint('[EditalRepository] Timeout em GET $uri');
       throw ApiException(
         'Tempo esgotado ao carregar $descricao (${_timeout.inSeconds}s). '
         'Verifique sua conexão e tente novamente.',
       );
-    } on http.ClientException catch (e) {
-      debugPrint('[EditalRepository] Falha de conexão em GET $uri: $e');
+    } on http.ClientException {
       throw ApiException(
         'Sem conexão com o servidor ao carregar $descricao. '
-        'Verifique sua internet. (${e.message})',
+        'Verifique sua internet.',
       );
-    } catch (e) {
-      debugPrint('[EditalRepository] Erro de rede em GET $uri: $e');
-      throw ApiException('Erro de rede ao carregar $descricao: $e');
+    } catch (_) {
+      throw ApiException('Erro de rede ao carregar $descricao.');
     }
 
     if (response.statusCode != 200) {
-      debugPrint(
-        '[EditalRepository] HTTP ${response.statusCode} em GET $uri: '
-        '${response.body}',
-      );
       throw ApiException(
         'Falha ao carregar $descricao: o servidor respondeu '
         'HTTP ${response.statusCode}.',
@@ -61,8 +53,7 @@ class EditalRepository {
 
     try {
       return json.decode(utf8.decode(response.bodyBytes));
-    } on FormatException catch (e) {
-      debugPrint('[EditalRepository] JSON inválido em GET $uri: $e');
+    } on FormatException {
       throw ApiException(
         'Resposta inválida da API ao carregar $descricao (JSON malformado).',
       );

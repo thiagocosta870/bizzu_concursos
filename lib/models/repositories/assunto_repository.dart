@@ -1,8 +1,27 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 class AssuntoRepository {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  Future<List<String>> buscarAssuntosDaMateria(
+    String usuarioId,
+    String concursoId,
+    String materia,
+  ) async {
+    final snapshot = await _firestore
+        .collection('usuarios')
+        .doc(usuarioId)
+        .collection('concursos')
+        .doc(concursoId)
+        .collection('assuntos')
+        .where('materia', isEqualTo: materia)
+        .get();
+
+    return snapshot.docs
+        .map((doc) => doc.data()['nome']?.toString() ?? '')
+        .toList();
+  }
 
   Stream<QuerySnapshot> obterAssuntosStream(
     String usuarioId,
@@ -40,7 +59,7 @@ class AssuntoRepository {
           });
       return true;
     } catch (e) {
-      debugPrint('Erro ao adicionar assunto: $e');
+      if (kDebugMode) debugPrint('Erro ao adicionar assunto: $e');
       return false;
     }
   }
@@ -61,7 +80,7 @@ class AssuntoRepository {
           .delete();
       return true;
     } catch (e) {
-      debugPrint('Erro ao excluir assunto: $e');
+      if (kDebugMode) debugPrint('Erro ao excluir assunto: $e');
       return false;
     }
   }
@@ -83,7 +102,7 @@ class AssuntoRepository {
           .update({'concluido': !statusAtual});
       return true;
     } catch (e) {
-      debugPrint('Erro ao atualizar status do assunto: $e');
+      if (kDebugMode) debugPrint('Erro ao atualizar status do assunto: $e');
       return false;
     }
   }

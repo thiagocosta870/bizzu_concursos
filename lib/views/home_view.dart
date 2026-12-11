@@ -9,6 +9,7 @@ import 'package:bizzu_concursos/views/detalhes_concurso_view.dart';
 import 'package:bizzu_concursos/views/revisoes_view.dart';
 import 'package:bizzu_concursos/views/dashboard_view.dart';
 import 'package:bizzu_concursos/views/perfil_view.dart';
+import 'package:bizzu_concursos/views/materiais_estudo_view.dart';
 import 'package:bizzu_concursos/services/push_notification_service.dart';
 
 class HomeView extends StatefulWidget {
@@ -80,6 +81,19 @@ class _HomeViewState extends State<HomeView> {
     );
 
     if (confirmar == true) {
+      try {
+        await PushNotificationService().desvincularToken();
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível desvincular as notificações. Tente sair novamente.',
+            ),
+          ),
+        );
+        return;
+      }
       await FirebaseAuth.instance.signOut();
       if (!mounted) return;
 
@@ -183,51 +197,48 @@ class _HomeViewState extends State<HomeView> {
               ),
             )
           else
-            ...concursos
-                .map(
-                  (concurso) => CardConcurso(
-                    nome: concurso.nome,
-                    data: concurso.dataProva,
-                    cargo: concurso.cargo,
-                    onEditar: () async {
-                      final atualizou = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => CadastrarConcursoView(
-                            concursoParaEditar: concurso,
-                          ),
-                        ),
-                      );
-                      if (atualizou == true) _carregarConcursos();
-                    },
-                    onExcluir: () async {
-                      final confirmar = await _exibirDialogoConfirmacao(
-                        titulo: 'Excluir Concurso?',
-                        subtitulo: 'Esta ação não pode ser desfeita.',
-                        textoBotaoConfirmar: 'Excluir',
-                      );
+            ...concursos.map(
+              (concurso) => CardConcurso(
+                nome: concurso.nome,
+                data: concurso.dataProva,
+                cargo: concurso.cargo,
+                onEditar: () async {
+                  final atualizou = await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          CadastrarConcursoView(concursoParaEditar: concurso),
+                    ),
+                  );
+                  if (atualizou == true) _carregarConcursos();
+                },
+                onExcluir: () async {
+                  final confirmar = await _exibirDialogoConfirmacao(
+                    titulo: 'Excluir Concurso?',
+                    subtitulo: 'Esta ação não pode ser desfeita.',
+                    textoBotaoConfirmar: 'Excluir',
+                  );
 
-                      if (confirmar == true && usuario != null) {
-                        setState(() => _carregando = true);
-                        await _homeController.excluirConcurso(
-                          usuario!.uid,
-                          concurso.id!,
-                        );
-                        _carregarConcursos();
-                      }
-                    },
-                    onAbrir: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              DetalhesConcursoView(concurso: concurso),
-                        ),
-                      );
-                    },
-                  ),
-                )
-                .toList(),
+                  if (confirmar == true && usuario != null) {
+                    setState(() => _carregando = true);
+                    await _homeController.excluirConcurso(
+                      usuario!.uid,
+                      concurso.id!,
+                    );
+                    _carregarConcursos();
+                  }
+                },
+                onAbrir: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          DetalhesConcursoView(concurso: concurso),
+                    ),
+                  );
+                },
+              ),
+            ),
 
           const SizedBox(height: 80),
         ],
@@ -276,6 +287,7 @@ class _HomeViewState extends State<HomeView> {
             _buildAbaInicio(),
             const DashboardView(),
             const RevisoesView(),
+            const MateriaisEstudoView(isTab: true),
             const PerfilView(),
           ],
         ),
@@ -315,6 +327,8 @@ class _HomeViewState extends State<HomeView> {
             unselectedItemColor: Colors.grey,
             currentIndex: _indiceAtual,
             type: BottomNavigationBarType.fixed,
+            selectedFontSize: 11,
+            unselectedFontSize: 11,
             onTap: (indice) {
               setState(() {
                 _indiceAtual = indice;
@@ -329,6 +343,10 @@ class _HomeViewState extends State<HomeView> {
               BottomNavigationBarItem(
                 icon: Icon(Icons.history_edu),
                 label: 'Revisões',
+              ),
+              BottomNavigationBarItem(
+                icon: Icon(Icons.bookmarks_outlined),
+                label: 'Materiais',
               ),
               BottomNavigationBarItem(
                 icon: Icon(Icons.person),
