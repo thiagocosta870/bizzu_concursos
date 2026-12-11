@@ -27,7 +27,7 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
 
   List<String> _todasAsMaterias = [];
   List<String> _materiasSelecionadas = [];
-  List<dynamic> _materiasComAssuntosDaAPI = [];
+  List<Map<String, dynamic>> _materiasComAssuntosDaAPI = [];
 
   bool _estaCarregando = false;
   bool _carregandoMateriasGerais = true;
@@ -49,13 +49,38 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
   }
 
   Future<void> _carregarMateriasIniciais() async {
-    final materiasDaApi = await _controller.buscarMateriasDaApi();
-    if (mounted) {
-      setState(() {
-        _todasAsMaterias = materiasDaApi;
-        _carregandoMateriasGerais = false;
-      });
+    List<String> materiasDaApi = [];
+    String? erro;
+    try {
+      materiasDaApi = await _controller.buscarMateriasDaApi();
+    } catch (e, st) {
+      debugPrint('Erro ao carregar matérias: $e\n$st');
+      erro = _controller.descreverErro(e);
     }
+
+    if (!mounted) return;
+    setState(() {
+      _todasAsMaterias = [
+        ..._todasAsMaterias,
+        ...materiasDaApi.where((m) => !_todasAsMaterias.contains(m)),
+      ];
+      _carregandoMateriasGerais = false;
+    });
+
+    if (erro != null) {
+      _mostrarErro('Não foi possível carregar as matérias. $erro');
+    }
+  }
+
+  void _mostrarErro(String mensagem) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(mensagem),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 6),
+      ),
+    );
   }
 
   @override
@@ -102,20 +127,30 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
 
   Future<void> _abrirMenuDeImportacao() async {
     setState(() => _estaCarregando = true);
-    final editaisDisponiveis = await _controller.buscarListaDeEditais();
-    setState(() => _estaCarregando = false);
 
-    if (editaisDisponiveis.isEmpty && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Nenhum edital disponível.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+    List<Map<String, String>> editaisDisponiveis;
+    try {
+      editaisDisponiveis = await _controller.buscarListaDeEditais();
+    } catch (e, st) {
+      debugPrint('Erro ao buscar editais: $e\n$st');
+      if (!mounted) return;
+      setState(() => _estaCarregando = false);
+      _mostrarErro(_controller.descreverErro(e));
       return;
     }
 
     if (!mounted) return;
+    setState(() => _estaCarregando = false);
+
+    if (editaisDisponiveis.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nenhum edital disponível no momento.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
 
     showModalBottomSheet(
       context: context,
@@ -143,25 +178,31 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
                   itemCount: editaisDisponiveis.length,
                   itemBuilder: (context, index) {
                     final edital = editaisDisponiveis[index];
+                    final cargo = edital['cargo'] ?? '';
+                    final nivel = edital['nivel'] ?? '';
                     return ListTile(
                       leading: const Icon(
                         Icons.assignment,
                         color: AppCores.amareloBizzu,
                       ),
                       title: Text(
-                        edital['orgao'],
+                        (edital['orgao'] ?? '').isEmpty
+                            ? 'Edital sem órgão'
+                            : edital['orgao']!,
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       subtitle: Text(
-                        '${edital['cargo']} - Nível ${edital['nivel']}',
+                        nivel.isEmpty ? cargo : '$cargo - Nível $nivel',
                         style: const TextStyle(color: Colors.grey),
                       ),
                       onTap: () {
                         Navigator.pop(context);
-                        _importarDetalhesDoEditalSelecionado(edital['id']);
+                        _importarDetalhesDoEditalSelecionado(
+                          edital['id'] ?? '',
+                        );
                       },
                     );
                   },
@@ -174,40 +215,82 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
     );
   }
 
-  Future<void> _importarDetalhesDoEditalSelecionado(int id) async {
+  Future<void> _importarDetalhesDoEditalSelecionado(String id) async {
+    if (!mounted) return;
+    if (id.isEmpty) {
+      _mostrarErro('Edital sem identificador válido. Não foi possível importar.');
+      return;
+    }
+
     setState(() => _estaCarregando = true);
-    final dadosProcessados = await _controller.buscarEProcessarEdital(id);
+
+    Map<String, dynamic>? dadosProcessados;
+    String? erro;
+    try {
+      dadosProcessados = await _controller.buscarEProcessarEdital(id);
+    } catch (e, st) {
+      debugPrint('Erro ao importar edital $id: $e\n$st');
+      erro = _controller.descreverErro(e);
+    }
+
+    if (!mounted) return;
     setState(() => _estaCarregando = false);
 
-    if (dadosProcessados != null && mounted) {
-      setState(() {
-        _nomeController.text = dadosProcessados['orgao'];
-        _cargoController.text = dadosProcessados['cargo'];
-
-        if (dadosProcessados['dataProva'].toString().isNotEmpty) {
-          _dataController.text = dadosProcessados['dataProva'];
-        }
-
-        _materiasComAssuntosDaAPI = dadosProcessados['materias'];
-
-        _materiasSelecionadas.clear();
-        for (var materia in _materiasComAssuntosDaAPI) {
-          String nomeMateria = materia['nome'];
-          _materiasSelecionadas.add(nomeMateria);
-
-          if (!_todasAsMaterias.contains(nomeMateria)) {
-            _todasAsMaterias.add(nomeMateria);
-          }
-        }
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Edital e data importados com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
+    if (dadosProcessados == null) {
+      _mostrarErro(
+        'Falha ao importar o edital. ${erro ?? 'Nenhum dado retornado pela API.'}',
       );
+      return;
     }
+
+    final dados = dadosProcessados;
+    final materiasValue = dados['materias'];
+    final materias = materiasValue is List<Map<String, dynamic>>
+        ? materiasValue
+        : <Map<String, dynamic>>[];
+
+    setState(() {
+      _nomeController.text = dados['orgao']?.toString() ?? '';
+      _cargoController.text = dados['cargo']?.toString() ?? '';
+
+      final dataProva = dados['dataProva']?.toString() ?? '';
+      if (dataProva.isNotEmpty) {
+        _dataController.text = dataProva;
+      }
+
+      _materiasComAssuntosDaAPI = materias;
+
+      _materiasSelecionadas.clear();
+      for (final materia in materias) {
+        final nomeMateria = materia['nome']?.toString() ?? '';
+        if (nomeMateria.isEmpty) continue;
+        _materiasSelecionadas.add(nomeMateria);
+
+        if (!_todasAsMaterias.contains(nomeMateria)) {
+          _todasAsMaterias.add(nomeMateria);
+        }
+      }
+    });
+
+    final totalAssuntos = materias.fold<int>(
+      0,
+      (soma, m) {
+        final assuntos = m['assuntos'];
+        return soma + (assuntos is List ? assuntos.length : 0);
+      },
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          materias.isEmpty
+              ? 'Edital importado, mas sem matérias cadastradas.'
+              : 'Edital importado: ${materias.length} matéria(s), '
+                    '$totalAssuntos assunto(s).',
+        ),
+        backgroundColor: materias.isEmpty ? Colors.orange : Colors.green,
+      ),
+    );
   }
 
   void _abrirSelecaoDeMaterias() {
@@ -384,35 +467,34 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
       return;
     }
 
-    if (_formKey.currentState!.validate()) {
-      setState(() => _estaCarregando = true);
-      final usuarioId = FirebaseAuth.instance.currentUser?.uid;
+    if (!_formKey.currentState!.validate()) return;
 
-      if (usuarioId != null) {
-        bool sucesso;
-        String materiasFormatadas = _materiasSelecionadas.join('|');
-        if (widget.concursoParaEditar == null) {
-          if (_materiasComAssuntosDaAPI.isNotEmpty) {
-            sucesso = await _controller.salvarConcursoImportado(
-              nome: _nomeController.text.trim(),
-              cargo: _cargoController.text.trim(),
-              dataProva: _dataController.text.trim(),
-              materiasSelecionadas: _materiasSelecionadas,
-              materiasDaApi: _materiasComAssuntosDaAPI,
-              usuarioId: usuarioId,
-            );
-          } else {
-            sucesso = await _controller.salvarNovoConcurso(
-              nome: _nomeController.text.trim(),
-              cargo: _cargoController.text.trim(),
-              dataProva: _dataController.text.trim(),
-              materias: materiasFormatadas,
-              usuarioId: usuarioId,
-            );
-          }
+    final usuarioId = FirebaseAuth.instance.currentUser?.uid;
+    if (usuarioId == null) {
+      _mostrarErro('Sessão expirada. Faça login novamente para salvar.');
+      return;
+    }
+
+    setState(() => _estaCarregando = true);
+
+    bool sucesso = false;
+    String? mensagemErro;
+    final materiasFormatadas = _materiasSelecionadas.join('|');
+
+    try {
+      if (widget.concursoParaEditar == null) {
+        if (_materiasComAssuntosDaAPI.isNotEmpty) {
+          await _controller.salvarConcursoImportado(
+            nome: _nomeController.text.trim(),
+            cargo: _cargoController.text.trim(),
+            dataProva: _dataController.text.trim(),
+            materiasSelecionadas: _materiasSelecionadas,
+            materiasDaApi: _materiasComAssuntosDaAPI,
+            usuarioId: usuarioId,
+          );
+          sucesso = true;
         } else {
-          sucesso = await _controller.atualizarConcurso(
-            id: widget.concursoParaEditar!.id!,
+          sucesso = await _controller.salvarNovoConcurso(
             nome: _nomeController.text.trim(),
             cargo: _cargoController.text.trim(),
             dataProva: _dataController.text.trim(),
@@ -420,29 +502,40 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
             usuarioId: usuarioId,
           );
         }
-
-        if (sucesso && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                widget.concursoParaEditar == null
-                    ? 'Concurso cadastrado com sucesso!'
-                    : 'Concurso atualizado com sucesso!',
-              ),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context, true);
-        } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Erro ao salvar. Tente novamente.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
+      } else {
+        sucesso = await _controller.atualizarConcurso(
+          id: widget.concursoParaEditar!.id!,
+          nome: _nomeController.text.trim(),
+          cargo: _cargoController.text.trim(),
+          dataProva: _dataController.text.trim(),
+          materias: materiasFormatadas,
+          usuarioId: usuarioId,
+        );
       }
-      setState(() => _estaCarregando = false);
+    } catch (e, st) {
+      debugPrint('Erro ao salvar concurso: $e\n$st');
+      mensagemErro = _controller.descreverErro(e);
+    }
+
+    if (!mounted) return;
+    setState(() => _estaCarregando = false);
+
+    if (sucesso) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.concursoParaEditar == null
+                ? 'Concurso cadastrado com sucesso!'
+                : 'Concurso atualizado com sucesso!',
+          ),
+          backgroundColor: Colors.green,
+        ),
+      );
+      Navigator.pop(context, true);
+    } else {
+      _mostrarErro(
+        mensagemErro ?? 'Erro ao salvar. Tente novamente.',
+      );
     }
   }
 

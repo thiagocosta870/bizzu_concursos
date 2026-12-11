@@ -36,7 +36,7 @@ class RevisaoRepository {
     }
   }
 
-  Stream<QuerySnapshot> streamRevisoesPorData(
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamRevisoesPorData(
     String usuarioId,
     DateTime dataAlvo,
   ) {
@@ -46,6 +46,7 @@ class RevisaoRepository {
         dataAlvo.month == hoje.month &&
         dataAlvo.day == hoje.day;
 
+    final inicioDoDia = DateTime(dataAlvo.year, dataAlvo.month, dataAlvo.day);
     final fimDoDia = DateTime(
       dataAlvo.year,
       dataAlvo.month,
@@ -53,44 +54,29 @@ class RevisaoRepository {
       23,
       59,
       59,
+      999,
     );
+    final inicioBusca = isHoje
+        ? DateTime(
+            hoje.year,
+            hoje.month,
+            hoje.day,
+          ).subtract(const Duration(days: 90))
+        : inicioDoDia;
 
-    if (isHoje) {
-      return _firestore
-          .collection('usuarios')
-          .doc(usuarioId)
-          .collection('revisoes')
-          .where('concluido', isEqualTo: false)
-          .where(
-            'dataAgendada',
-            isLessThanOrEqualTo: fimDoDia.millisecondsSinceEpoch,
-          )
-          .snapshots();
-    } else {
-      final inicioDoDia = DateTime(
-        dataAlvo.year,
-        dataAlvo.month,
-        dataAlvo.day,
-        0,
-        0,
-        0,
-      );
-
-      return _firestore
-          .collection('usuarios')
-          .doc(usuarioId)
-          .collection('revisoes')
-          .where('concluido', isEqualTo: false)
-          .where(
-            'dataAgendada',
-            isGreaterThanOrEqualTo: inicioDoDia.millisecondsSinceEpoch,
-          )
-          .where(
-            'dataAgendada',
-            isLessThanOrEqualTo: fimDoDia.millisecondsSinceEpoch,
-          )
-          .snapshots();
-    }
+    return _firestore
+        .collection('usuarios')
+        .doc(usuarioId)
+        .collection('revisoes')
+        .where(
+          'dataAgendada',
+          isGreaterThanOrEqualTo: inicioBusca.millisecondsSinceEpoch,
+        )
+        .where(
+          'dataAgendada',
+          isLessThanOrEqualTo: fimDoDia.millisecondsSinceEpoch,
+        )
+        .snapshots();
   }
 
   Future<void> marcarComoConcluida(String usuarioId, String revisaoId) async {
@@ -109,5 +95,14 @@ class RevisaoRepository {
         .collection('revisoes')
         .doc(revisaoId)
         .update({'concluido': false});
+  }
+
+  Future<void> excluirRevisao(String usuarioId, String revisaoId) async {
+    await _firestore
+        .collection('usuarios')
+        .doc(usuarioId)
+        .collection('revisoes')
+        .doc(revisaoId)
+        .delete();
   }
 }
