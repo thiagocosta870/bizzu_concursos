@@ -7,6 +7,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'views/bem_vindo_view.dart';
 import 'views/home_view.dart';
+import 'views/widgets/aceite_termos_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,7 +67,24 @@ class RoteadorTela extends StatelessWidget {
         }
 
         if (snapshot.hasData) {
-          return const HomeView();
+          final usuario = snapshot.data!;
+          final criadoEm = usuario.metadata.creationTime;
+          final contaSocialNova =
+              criadoEm != null &&
+              DateTime.now().difference(criadoEm) <
+                  const Duration(minutes: 10) &&
+              usuario.providerData.any(
+                (provedor) =>
+                    provedor.providerId == 'google.com' ||
+                    provedor.providerId == 'facebook.com',
+              );
+          return AceiteTermosGate(
+            key: ValueKey(usuario.uid),
+            uid: usuario.uid,
+            contaSocialNova: contaSocialNova,
+            aoSair: () => FirebaseAuth.instance.signOut(),
+            child: const HomeView(),
+          );
         }
 
         return const BemVindoView();

@@ -2,11 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
-import '../views/home_view.dart';
-import '../models/repositories/cadastro_repository.dart';
 
 class LoginController {
-  final CadastroRepository _cadastroRepository = CadastroRepository();
   final formKey = GlobalKey<FormState>();
   final emailController = TextEditingController();
   final senhaController = TextEditingController();
@@ -17,28 +14,8 @@ class LoginController {
     ).showSnackBar(SnackBar(content: Text(mensagem), backgroundColor: cor));
   }
 
-  void _navegarParaHome(BuildContext context) {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => const HomeView()),
-    );
-  }
-
-  Future<bool> _podeEntrarComRedeSocial(BuildContext context) async {
-    final usuario = FirebaseAuth.instance.currentUser;
-    if (usuario != null &&
-        await _cadastroRepository.possuiAceite(usuario.uid)) {
-      return true;
-    }
-    await FirebaseAuth.instance.signOut();
-    if (context.mounted) {
-      _mostrarMensagem(
-        context,
-        'Para criar ou completar sua conta social, abra Cadastro e aceite os Termos de Uso.',
-        Colors.orange,
-      );
-    }
-    return false;
+  void _abrirSessao(BuildContext context) {
+    Navigator.of(context).popUntil((rota) => rota.isFirst);
   }
 
   Future<void> entrarComEmail(BuildContext context) async {
@@ -61,7 +38,7 @@ class LoginController {
 
         if (!context.mounted) return;
 
-        _navegarParaHome(context);
+        _abrirSessao(context);
       } on FirebaseAuthException catch (e) {
         String mensagem = 'Não foi possível fazer login.';
 
@@ -95,8 +72,6 @@ class LoginController {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
-      if (!context.mounted) return;
-      if (!await _podeEntrarComRedeSocial(context)) return;
 
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -114,7 +89,7 @@ class LoginController {
         Colors.green,
       );
 
-      _navegarParaHome(context);
+      _abrirSessao(context);
     } catch (_) {
       await FirebaseAuth.instance.signOut();
       if (!context.mounted) return;
@@ -137,8 +112,6 @@ class LoginController {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
-      if (!context.mounted) return;
-      if (!await _podeEntrarComRedeSocial(context)) return;
 
       if (!context.mounted) return;
 
@@ -150,7 +123,7 @@ class LoginController {
 
       if (!context.mounted) return;
 
-      _navegarParaHome(context);
+      _abrirSessao(context);
     } catch (_) {
       await FirebaseAuth.instance.signOut();
       if (!context.mounted) return;

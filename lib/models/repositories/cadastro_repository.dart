@@ -52,7 +52,9 @@ class CadastroRepository
         'nome': nome,
         'email': email,
         if (!existente.exists) 'criadoEm': FieldValue.serverTimestamp(),
-        if (existente.data()?['termosAceitosEm'] == null) ...{
+        if (existente.data()?['termosAceitosEm'] == null ||
+            existente.data()?['versaoPolitica'] !=
+                TextosLegais.versaoPolitica) ...{
           'termosAceitosEm': FieldValue.serverTimestamp(),
           'versaoPolitica': TextosLegais.versaoPolitica,
         },
@@ -62,6 +64,17 @@ class CadastroRepository
 
   Future<bool> possuiAceite(String uid) async {
     final documento = await _firestore.collection('usuarios').doc(uid).get();
-    return documento.data()?['termosAceitosEm'] != null;
+    return aceiteAtual(documento.data());
   }
+
+  static bool aceiteAtual(Map<String, dynamic>? dados) {
+    return dados?['termosAceitosEm'] != null &&
+        dados?['versaoPolitica'] == TextosLegais.versaoPolitica;
+  }
+
+  Future<void> registrarAceite(String uid) =>
+      _firestore.collection('usuarios').doc(uid).set({
+        'termosAceitosEm': FieldValue.serverTimestamp(),
+        'versaoPolitica': TextosLegais.versaoPolitica,
+      }, SetOptions(merge: true));
 }

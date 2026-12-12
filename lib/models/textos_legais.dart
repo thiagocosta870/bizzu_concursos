@@ -12,6 +12,8 @@ class TextosLegais {
       'sobre uso ou privacidade. Versão $versaoPolitica.';
 
   static const politicaDePrivacidade =
+      'Esta política observa a Lei Geral de Proteção de Dados Pessoais '
+      '(Lei nº 13.709/2018 — LGPD).\n\n'
       'Dados e finalidades: tratamos nome, e-mail e identificador da conta '
       'para autenticação e perfil; concursos, matérias, assuntos, revisões, '
       'tempo de estudo e links salvos para oferecer organização e métricas; '
