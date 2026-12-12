@@ -5,6 +5,7 @@ import 'package:bizzu_concursos/models/concurso_model.dart';
 import 'package:bizzu_concursos/views/widgets/campo_texto_customizado.dart';
 import 'package:bizzu_concursos/views/widgets/botao_customizado.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
+import 'package:bizzu_concursos/views/cadastro_concurso_ia_view.dart';
 
 class CadastrarConcursoView extends StatefulWidget {
   final ConcursoModel? concursoParaEditar;
@@ -218,7 +219,9 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
   Future<void> _importarDetalhesDoEditalSelecionado(String id) async {
     if (!mounted) return;
     if (id.isEmpty) {
-      _mostrarErro('Edital sem identificador válido. Não foi possível importar.');
+      _mostrarErro(
+        'Edital sem identificador válido. Não foi possível importar.',
+      );
       return;
     }
 
@@ -272,13 +275,10 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
       }
     });
 
-    final totalAssuntos = materias.fold<int>(
-      0,
-      (soma, m) {
-        final assuntos = m['assuntos'];
-        return soma + (assuntos is List ? assuntos.length : 0);
-      },
-    );
+    final totalAssuntos = materias.fold<int>(0, (soma, m) {
+      final assuntos = m['assuntos'];
+      return soma + (assuntos is List ? assuntos.length : 0);
+    });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -533,9 +533,7 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
       );
       Navigator.pop(context, true);
     } else {
-      _mostrarErro(
-        mensagemErro ?? 'Erro ao salvar. Tente novamente.',
-      );
+      _mostrarErro(mensagemErro ?? 'Erro ao salvar. Tente novamente.');
     }
   }
 
@@ -708,6 +706,28 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
                     ),
                   ),
                 ),
+
+                if (!isEditando) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final salvo = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const CadastroConcursoIaView(),
+                        ),
+                      );
+                      if (salvo == true && context.mounted) {
+                        Navigator.pop(context, true);
+                      }
+                    },
+                    icon: const Icon(
+                      Icons.auto_awesome,
+                      color: AppCores.amareloBizzu,
+                    ),
+                    label: const Text('Cadastrar com IA (PDF)'),
+                  ),
+                ],
 
                 const SizedBox(height: 20),
 

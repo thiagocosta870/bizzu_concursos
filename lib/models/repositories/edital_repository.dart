@@ -17,14 +17,14 @@ class ApiException implements Exception {
 }
 
 class EditalRepository {
-  static const String _baseUrl = 'https://api-bizzu-concursos.vercel.app';
+  static const String baseUrl = 'https://api-bizzu-concursos.vercel.app';
   static const Duration _timeout = Duration(seconds: 20);
   static const Map<String, String> _headers = {'Accept': 'application/json'};
 
   /// Faz o GET, valida status HTTP e decodifica o JSON.
   /// Lança [ApiException] em qualquer falha.
   Future<dynamic> _getJson(String path, String descricao) async {
-    final uri = Uri.parse('$_baseUrl$path');
+    final uri = Uri.parse('$baseUrl$path');
     http.Response response;
 
     try {
