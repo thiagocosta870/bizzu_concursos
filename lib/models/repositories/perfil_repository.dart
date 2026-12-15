@@ -15,6 +15,7 @@ class PerfilRepository {
 
   Future<void> excluirArquivosUsuario(String uid) async {
     await _apagarPastaStorage(_storage.ref('usuarios/$uid/materiais'));
+    await _apagarPastaStorage(_storage.ref('usuarios/$uid/suporte'));
     try {
       final tempDir = await getTemporaryDirectory();
       final pastaCache = Directory('${tempDir.path}/materiais_cache');

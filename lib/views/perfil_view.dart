@@ -6,6 +6,7 @@ import 'package:bizzu_concursos/models/textos_legais.dart';
 import 'package:bizzu_concursos/views/esqueci_senha_view.dart';
 import 'package:bizzu_concursos/views/bem_vindo_view.dart';
 import 'package:bizzu_concursos/views/notificacoes_view.dart';
+import 'package:bizzu_concursos/views/suporte_view.dart';
 
 class PerfilView extends StatefulWidget {
   const PerfilView({super.key});
@@ -144,47 +145,6 @@ class _PerfilViewState extends State<PerfilView> {
             ],
           );
         },
-      ),
-    );
-  }
-
-  void _exibirDialogoSuporte() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF101820),
-        title: const Row(
-          children: [
-            Icon(Icons.headset_mic, color: AppCores.amareloBizzu),
-            SizedBox(width: 8),
-            Text('Suporte', style: TextStyle(color: Colors.white)),
-          ],
-        ),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Precisa de ajuda com o app ou encontrou algum problema? Entre em contato conosco através do e-mail abaixo:',
-              style: TextStyle(color: Colors.white70),
-            ),
-            SizedBox(height: 16),
-            SelectableText(
-              TextosLegais.contatoPrivacidade,
-              style: TextStyle(
-                color: AppCores.amareloBizzu,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Fechar', style: TextStyle(color: Colors.grey)),
-          ),
-        ],
       ),
     );
   }
@@ -474,9 +434,15 @@ class _PerfilViewState extends State<PerfilView> {
             ),
             const SizedBox(height: 12),
             _buildMenuItem(
-              icon: Icons.headset_mic_outlined,
-              title: 'Falar com o Suporte',
-              onTap: _exibirDialogoSuporte,
+              icon: Icons.support_agent,
+              title: 'Ajuda e Suporte',
+              subtitle: 'FAQ e chamados com envio de imagens',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const SuporteView()),
+                );
+              },
             ),
             _buildMenuItem(
               icon: Icons.description_outlined,

@@ -33,6 +33,23 @@ String rotuloTipoMaterial(String tipo) => switch (tipo) {
   _ => 'Outro',
 };
 
+String resumoAnexoMaterial(MaterialEstudoModel item) {
+  final total = item.quantidadeAnexos;
+  final tamanho = item.tamanhoTotalBytes > 0
+      ? AnexoMaterialHelper.formatarTamanho(item.tamanhoTotalBytes)
+      : null;
+  if (item.tipo == 'imagem' && total > 1) {
+    return [
+      '$total imagens',
+      ?tamanho,
+    ].join(' · ');
+  }
+  return [
+    rotuloTipoMaterial(item.tipo),
+    ?tamanho,
+  ].join(' · ');
+}
+
 Future<void> abrirMaterialComConfirmacao(
   BuildContext context,
   MaterialEstudoController controller,
@@ -100,6 +117,7 @@ Future<void> _abrirAnexo(
   MaterialEstudoModel material,
 ) async {
   var dialogoAberto = true;
+  final multiplos = material.quantidadeAnexos > 1;
   showDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -111,14 +129,16 @@ Future<void> _abrirAnexo(
           borderRadius: BorderRadius.circular(14),
           side: const BorderSide(color: Colors.white12),
         ),
-        content: const Row(
+        content: Row(
           children: [
-            CircularProgressIndicator(color: AppCores.amareloBizzu),
-            SizedBox(width: 16),
+            const CircularProgressIndicator(color: AppCores.amareloBizzu),
+            const SizedBox(width: 16),
             Expanded(
               child: Text(
-                'Abrindo anexo...',
-                style: TextStyle(color: Colors.white),
+                multiplos
+                    ? 'Preparando ${material.quantidadeAnexos} imagens...'
+                    : 'Abrindo anexo...',
+                style: const TextStyle(color: Colors.white),
               ),
             ),
           ],
@@ -127,10 +147,10 @@ Future<void> _abrirAnexo(
     ),
   ).whenComplete(() => dialogoAberto = false);
 
-  File? arquivo;
+  List<File>? arquivos;
   Object? erro;
   try {
-    arquivo = await controller.obterArquivoAnexo(material);
+    arquivos = await controller.obterArquivosAnexo(material);
   } catch (e) {
     erro = e;
   }
@@ -141,7 +161,7 @@ Future<void> _abrirAnexo(
 
   if (!context.mounted) return;
 
-  if (erro != null || arquivo == null) {
+  if (erro != null || arquivos == null || arquivos.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -156,24 +176,38 @@ Future<void> _abrirAnexo(
   }
 
   if (material.tipo == 'imagem') {
-    final tamanho = material.tamanhoBytes != null
-        ? AnexoMaterialHelper.formatarTamanho(material.tamanhoBytes!)
-        : null;
-    final subtitulo = [?material.nomeArquivo, ?tamanho].join(' • ');
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => VisualizadorImagemView(
-          titulo: material.titulo,
-          arquivo: arquivo!,
+    final metadados = material.todosAnexos;
+    final itens = <ItemImagemGaleria>[];
+    for (var i = 0; i < arquivos.length; i++) {
+      final meta = i < metadados.length ? metadados[i] : null;
+      final tamanho = meta != null && meta.tamanhoBytes > 0
+          ? AnexoMaterialHelper.formatarTamanho(meta.tamanhoBytes)
+          : null;
+      final subtitulo = [
+        if (meta != null && meta.nomeArquivo.isNotEmpty) meta.nomeArquivo,
+        ?tamanho,
+      ].join(' · ');
+      itens.add(
+        ItemImagemGaleria(
+          arquivo: arquivos[i],
           subtitulo: subtitulo.isEmpty ? null : subtitulo,
         ),
+      );
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            VisualizadorImagemView.galeria(titulo: material.titulo, itens: itens),
       ),
     );
     return;
   }
 
   try {
-    await controller.abrirArquivoNativo(arquivo, mimeType: material.mimeType);
+    await controller.abrirArquivoNativo(
+      arquivos.first,
+      mimeType: material.mimeType,
+    );
   } catch (e) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -224,14 +258,12 @@ class AtalhoMaterial extends StatelessWidget {
                 itemBuilder: (context, index) {
                   final item = materiais[index];
                   final subtitulo = item.isAnexo
-                      ? [
-                          rotuloTipoMaterial(item.tipo),
-                          if (item.tamanhoBytes != null)
-                            AnexoMaterialHelper.formatarTamanho(
-                              item.tamanhoBytes!,
-                            ),
-                          ?item.nomeArquivo,
-                        ].join(' • ')
+                      ? (item.tipo == 'imagem' && item.quantidadeAnexos > 1
+                            ? resumoAnexoMaterial(item)
+                            : [
+                                resumoAnexoMaterial(item),
+                                ?item.nomeArquivo,
+                              ].join(' · '))
                       : (Uri.tryParse(item.url)?.host ?? item.url);
                   return ListTile(
                     leading: Icon(

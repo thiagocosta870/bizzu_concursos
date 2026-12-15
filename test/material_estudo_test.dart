@@ -177,7 +177,76 @@ void main() {
         expect(restaurado.tamanhoBytes, 430080);
         expect(restaurado.mimeType, caso.$2);
         expect(restaurado.url, '');
+        expect(restaurado.todosAnexos.length, 1);
+        expect(restaurado.tamanhoTotalBytes, 430080);
       }
+    });
+
+    test('serializa e contabiliza múltiplos anexos de imagem mantendo retrocompatibilidade', () {
+      final galeria = MaterialEstudoModel(
+        id: 'mat-galeria',
+        materia: 'Direito Administrativo',
+        assunto: 'Atos Administrativos',
+        titulo: 'Quadro da aula',
+        tipo: 'imagem',
+        origem: MaterialEstudoModel.origemAnexo,
+        storagePath: 'usuarios/u1/materiais/mat-galeria_0_p1.jpg',
+        nomeArquivo: 'p1.jpg',
+        tamanhoBytes: 780000,
+        mimeType: 'image/jpeg',
+        anexos: const [
+          MaterialAnexoItem(
+            storagePath: 'usuarios/u1/materiais/mat-galeria_0_p1.jpg',
+            nomeArquivo: 'p1.jpg',
+            tamanhoBytes: 250000,
+            mimeType: 'image/jpeg',
+          ),
+          MaterialAnexoItem(
+            storagePath: 'usuarios/u1/materiais/mat-galeria_1_p2.jpg',
+            nomeArquivo: 'p2.jpg',
+            tamanhoBytes: 260000,
+            mimeType: 'image/jpeg',
+          ),
+          MaterialAnexoItem(
+            storagePath: 'usuarios/u1/materiais/mat-galeria_2_p3.jpg',
+            nomeArquivo: 'p3.jpg',
+            tamanhoBytes: 270000,
+            mimeType: 'image/jpeg',
+          ),
+        ],
+        criadoEm: 1700000002000,
+      );
+
+      final restaurado = MaterialEstudoModel.fromMap(
+        galeria.toMap(),
+        galeria.id,
+      );
+      expect(restaurado.quantidadeAnexos, 3);
+      expect(restaurado.tamanhoTotalBytes, 780000);
+      expect(restaurado.storagePath, 'usuarios/u1/materiais/mat-galeria_0_p1.jpg');
+
+      final uso = AnexoMaterialHelper.calcularUsoCota([restaurado]);
+      expect(uso.quantidadeAnexos, 3);
+      expect(uso.bytesUsados, 780000);
+
+      // Com 3 imagens já salvas (limite padrão = 5), tentar enviar +3 deve falhar.
+      expect(
+        () => AnexoMaterialHelper.validarCotaUsuario(
+          materiaisExistentes: [restaurado],
+          quantidadeNovosAnexos: 3,
+          novoTamanhoBytes: 300000,
+        ),
+        throwsFormatException,
+      );
+      // Enviar +2 (total = 5) deve ser permitido.
+      expect(
+        () => AnexoMaterialHelper.validarCotaUsuario(
+          materiaisExistentes: [restaurado],
+          quantidadeNovosAnexos: 2,
+          novoTamanhoBytes: 200000,
+        ),
+        returnsNormally,
+      );
     });
   });
 

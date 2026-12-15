@@ -42,123 +42,232 @@ class MaterialEstudoRepository {
     required String titulo,
     required AnexoPreparado anexo,
     void Function(double progresso)? aoProgredir,
+  }) => salvarAnexos(
+    uid: uid,
+    materia: materia,
+    assunto: assunto,
+    concursoId: concursoId,
+    titulo: titulo,
+    anexos: [anexo],
+    aoProgredir: aoProgredir,
+  );
+
+  Future<MaterialEstudoModel> salvarAnexos({
+    required String uid,
+    required String materia,
+    required String assunto,
+    String? concursoId,
+    required String titulo,
+    required List<AnexoPreparado> anexos,
+    void Function(double progresso)? aoProgredir,
   }) async {
+    if (anexos.isEmpty) {
+      throw const FormatException('Selecione pelo menos um arquivo.');
+    }
+
     final docRef = _colecao(uid).doc();
-    final storagePath = AnexoMaterialHelper.caminhoStorage(
-      uid,
-      docRef.id,
-      anexo.nomeArquivo,
+    final totalBytesGeral = anexos.fold<int>(
+      0,
+      (soma, item) => soma + item.tamanhoBytes,
     );
-    final storageRef = _storage.ref(storagePath);
+    var bytesConcluidos = 0;
 
-    final uploadTask = storageRef.putData(
-      anexo.bytes,
-      SettableMetadata(contentType: anexo.mimeType),
-    );
+    final refsEnviados = <Reference>[];
+    final itensSalvos = <MaterialAnexoItem>[];
 
-    StreamSubscription<TaskSnapshot>? sub;
-    if (aoProgredir != null) {
-      sub = uploadTask.snapshotEvents.listen((snapshot) {
-        final total = snapshot.totalBytes;
-        if (total > 0) {
-          aoProgredir((snapshot.bytesTransferred / total).clamp(0.0, 1.0));
+    try {
+      for (var i = 0; i < anexos.length; i++) {
+        final anexo = anexos[i];
+        final nomeSanitizado = AnexoMaterialHelper.sanitizarNomeArquivo(
+          anexo.nomeArquivo,
+        );
+        final storagePath = anexos.length == 1
+            ? 'usuarios/$uid/materiais/${docRef.id}_$nomeSanitizado'
+            : 'usuarios/$uid/materiais/${docRef.id}_${i}_$nomeSanitizado';
+        final storageRef = _storage.ref(storagePath);
+
+        final uploadTask = storageRef.putData(
+          anexo.bytes,
+          SettableMetadata(contentType: anexo.mimeType),
+        );
+
+        StreamSubscription<TaskSnapshot>? sub;
+        if (aoProgredir != null) {
+          sub = uploadTask.snapshotEvents.listen((snapshot) {
+            if (totalBytesGeral > 0) {
+              final enviado = bytesConcluidos + snapshot.bytesTransferred;
+              aoProgredir((enviado / totalBytesGeral).clamp(0.0, 1.0));
+            }
+          });
         }
-      });
-    }
 
-    try {
-      await uploadTask;
-    } finally {
-      await sub?.cancel();
-    }
+        try {
+          await uploadTask;
+        } finally {
+          await sub?.cancel();
+        }
 
-    final material = MaterialEstudoModel(
-      id: docRef.id,
-      materia: materia,
-      assunto: assunto,
-      concursoId: concursoId,
-      titulo: titulo,
-      url: '',
-      tipo: anexo.tipo,
-      origem: MaterialEstudoModel.origemAnexo,
-      storagePath: storagePath,
-      nomeArquivo: anexo.nomeArquivo,
-      tamanhoBytes: anexo.tamanhoBytes,
-      mimeType: anexo.mimeType,
-      criadoEm: DateTime.now().millisecondsSinceEpoch,
-    );
+        refsEnviados.add(storageRef);
+        bytesConcluidos += anexo.tamanhoBytes;
+        itensSalvos.add(
+          MaterialAnexoItem(
+            storagePath: storagePath,
+            nomeArquivo: anexo.nomeArquivo,
+            tamanhoBytes: anexo.tamanhoBytes,
+            mimeType: anexo.mimeType,
+          ),
+        );
+      }
 
-    try {
+      final primeiro = itensSalvos.first;
+      final material = MaterialEstudoModel(
+        id: docRef.id,
+        materia: materia,
+        assunto: assunto,
+        concursoId: concursoId,
+        titulo: titulo,
+        url: '',
+        tipo: anexos.first.tipo,
+        origem: MaterialEstudoModel.origemAnexo,
+        storagePath: primeiro.storagePath,
+        nomeArquivo: primeiro.nomeArquivo,
+        tamanhoBytes: totalBytesGeral,
+        mimeType: primeiro.mimeType,
+        anexos: itensSalvos.length > 1 ? itensSalvos : const [],
+        criadoEm: DateTime.now().millisecondsSinceEpoch,
+      );
+
       await docRef.set(material.toMap());
+
+      // Grava no cache local (best-effort) para evitar download imediato ao abrir.
+      for (var i = 0; i < anexos.length; i++) {
+        try {
+          final arquivoCache = await _arquivoCachePorIndice(
+            material,
+            itensSalvos[i],
+            i,
+            multiplos: itensSalvos.length > 1,
+          );
+          await arquivoCache.writeAsBytes(anexos[i].bytes, flush: true);
+        } catch (_) {}
+      }
+
+      return material;
     } catch (_) {
-      try {
-        await storageRef.delete();
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Falha ao limpar anexo órfão no Storage: $e');
+      for (final ref in refsEnviados) {
+        try {
+          await ref.delete();
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('Falha ao limpar anexo órfão no Storage: $e');
+          }
         }
       }
       rethrow;
     }
-
-    // Grava no cache local (best-effort) para evitar download imediato ao abrir.
-    try {
-      final arquivoCache = await _arquivoCache(material);
-      await arquivoCache.writeAsBytes(anexo.bytes, flush: true);
-    } catch (_) {}
-
-    return material;
   }
 
   Future<File> obterArquivoLocal(MaterialEstudoModel material) async {
-    final storagePath = material.storagePath;
-    if (!material.isAnexo || storagePath == null || storagePath.isEmpty) {
+    final arquivos = await obterArquivosLocais(material);
+    return arquivos.first;
+  }
+
+  Future<List<File>> obterArquivosLocais(MaterialEstudoModel material) async {
+    final itens = material.todosAnexos;
+    if (!material.isAnexo || itens.isEmpty) {
       throw StateError('Este material não possui um arquivo anexado.');
     }
 
-    final destino = await _arquivoCache(material);
-    if (await destino.exists() && await destino.length() > 0) {
-      return destino;
-    }
+    final multiplos = itens.length > 1;
+    final resultado = <File>[];
+    for (var i = 0; i < itens.length; i++) {
+      final item = itens[i];
+      final destino = await _arquivoCachePorIndice(
+        material,
+        item,
+        i,
+        multiplos: multiplos,
+      );
+      if (await destino.exists() && await destino.length() > 0) {
+        resultado.add(destino);
+        continue;
+      }
 
-    final temporario = File('${destino.path}.tmp');
-    try {
-      if (await temporario.exists()) {
-        await temporario.delete();
-      }
-      await _storage.ref(storagePath).writeToFile(temporario);
-      if (await destino.exists()) {
-        await destino.delete();
-      }
-      return await temporario.rename(destino.path);
-    } catch (_) {
+      final temporario = File('${destino.path}.tmp');
       try {
-        if (await temporario.exists()) await temporario.delete();
-      } catch (_) {}
-      rethrow;
+        if (await temporario.exists()) {
+          await temporario.delete();
+        }
+        await _storage.ref(item.storagePath).writeToFile(temporario);
+        if (await destino.exists()) {
+          await destino.delete();
+        }
+        resultado.add(await temporario.rename(destino.path));
+      } catch (_) {
+        try {
+          if (await temporario.exists()) await temporario.delete();
+        } catch (_) {}
+        rethrow;
+      }
     }
+    return resultado;
   }
 
   Future<void> removerDoCacheLocal(MaterialEstudoModel material) async {
     try {
-      final arquivo = await _arquivoCache(material);
-      if (await arquivo.exists()) {
-        await arquivo.delete();
+      final itens = material.todosAnexos;
+      final multiplos = itens.length > 1;
+      for (var i = 0; i < itens.length; i++) {
+        final arquivo = await _arquivoCachePorIndice(
+          material,
+          itens[i],
+          i,
+          multiplos: multiplos,
+        );
+        if (await arquivo.exists()) {
+          await arquivo.delete();
+        }
+      }
+      // Remove também eventual arquivo de cache no formato simples legado.
+      final simples = await _arquivoCacheSimples(material);
+      if (await simples.exists()) {
+        await simples.delete();
       }
     } catch (_) {
       // Cache local é best-effort e não deve impedir exclusão do material.
     }
   }
 
-  Future<File> _arquivoCache(MaterialEstudoModel material) async {
+  Future<Directory> _pastaCache() async {
     final tempDir = await getTemporaryDirectory();
     final pastaCache = Directory('${tempDir.path}/materiais_cache');
     if (!await pastaCache.exists()) {
       await pastaCache.create(recursive: true);
     }
+    return pastaCache;
+  }
+
+  Future<File> _arquivoCacheSimples(MaterialEstudoModel material) async {
+    final pasta = await _pastaCache();
     final ext = AnexoMaterialHelper.extensaoParaCache(material);
     final idSeguro = material.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    return File('${pastaCache.path}/$idSeguro.$ext');
+    return File('${pasta.path}/$idSeguro.$ext');
+  }
+
+  Future<File> _arquivoCachePorIndice(
+    MaterialEstudoModel material,
+    MaterialAnexoItem item,
+    int indice, {
+    required bool multiplos,
+  }) async {
+    final pasta = await _pastaCache();
+    final ext = AnexoMaterialHelper.extensaoParaCacheAnexo(
+      item,
+      tipoFallback: material.tipo,
+    );
+    final idSeguro = material.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final sufixo = multiplos ? '_$indice' : '';
+    return File('${pasta.path}/$idSeguro$sufixo.$ext');
   }
 
   Future<void> excluirMaterial(
@@ -166,10 +275,15 @@ class MaterialEstudoRepository {
     MaterialEstudoModel material,
   ) async {
     if (material.isAnexo) {
-      final storagePath = material.storagePath;
-      if (storagePath != null && storagePath.isNotEmpty) {
+      final caminhos = <String>{
+        for (final item in material.todosAnexos)
+          if (item.storagePath.isNotEmpty) item.storagePath,
+        if (material.storagePath != null && material.storagePath!.isNotEmpty)
+          material.storagePath!,
+      };
+      for (final caminho in caminhos) {
         try {
-          await _storage.ref(storagePath).delete();
+          await _storage.ref(caminho).delete();
         } on FirebaseException catch (e) {
           if (e.code != 'object-not-found') rethrow;
         }

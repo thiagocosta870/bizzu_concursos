@@ -64,6 +64,8 @@ class AnexoMaterialHelper {
   static const int maxDimensaoImagemPx = 1600;
   static const int qualidadeImagemJpeg = 75;
 
+  static const List<String> extensoesImagem = ['jpg', 'jpeg', 'png', 'webp'];
+
   static const List<String> extensoesPermitidas = [
     'pdf',
     'jpg',
@@ -141,8 +143,9 @@ class AnexoMaterialHelper {
     var bytes = 0;
     for (final material in materiais) {
       if (!material.isAnexo) continue;
-      quantidade++;
-      bytes += material.tamanhoBytes ?? 0;
+      final itens = material.todosAnexos;
+      quantidade += itens.isNotEmpty ? itens.length : 1;
+      bytes += material.tamanhoTotalBytes;
     }
     return (quantidadeAnexos: quantidade, bytesUsados: bytes);
   }
@@ -150,21 +153,29 @@ class AnexoMaterialHelper {
   static void validarCotaUsuario({
     required Iterable<MaterialEstudoModel> materiaisExistentes,
     required int novoTamanhoBytes,
+    int quantidadeNovosAnexos = 1,
     CotaAnexosPlano cota = CotaAnexosPlano.padrao,
   }) {
     final uso = calcularUsoCota(materiaisExistentes);
-    if (uso.quantidadeAnexos >= cota.maxAnexos) {
+    if (uso.quantidadeAnexos + quantidadeNovosAnexos > cota.maxAnexos) {
+      final disponiveis = (cota.maxAnexos - uso.quantidadeAnexos).clamp(
+        0,
+        cota.maxAnexos,
+      );
       throw FormatException(
-        'Você atingiu o limite de ${cota.maxAnexos} anexos salvos. '
-        'Exclua um anexo antigo para enviar outro.',
+        disponiveis == 0
+            ? 'Você atingiu o limite de ${cota.maxAnexos} anexos salvos. '
+                  'Exclua um anexo antigo para enviar outro.'
+            : 'Você selecionou $quantidadeNovosAnexos arquivos, mas restam apenas '
+                  '$disponiveis vaga(s) no limite de ${cota.maxAnexos} anexos.',
       );
     }
     if (uso.bytesUsados + novoTamanhoBytes > cota.maxBytesTotais) {
       throw FormatException(
-        'Este arquivo ultrapassa o limite total de '
+        'Este envio ultrapassa o limite total de '
         '${formatarTamanho(cota.maxBytesTotais)} em anexos '
         '(uso atual: ${formatarTamanho(uso.bytesUsados)}). '
-        'Exclua anexos antigos ou compacte o arquivo.',
+        'Exclua anexos antigos ou compacte os arquivos.',
       );
     }
   }
@@ -252,6 +263,37 @@ class AnexoMaterialHelper {
     String materialId,
     String nomeArquivo,
   ) => 'usuarios/$uid/materiais/${materialId}_${sanitizarNomeArquivo(nomeArquivo)}';
+
+  static String extensaoParaCacheAnexo(
+    MaterialAnexoItem anexo, {
+    String tipoFallback = 'imagem',
+  }) {
+    final doNome = extrairExtensao(anexo.nomeArquivo);
+    if (extensoesPermitidas.contains(doNome)) return doNome;
+
+    final doPath = extrairExtensao(anexo.storagePath);
+    if (extensoesPermitidas.contains(doPath)) return doPath;
+
+    switch (anexo.mimeType) {
+      case 'application/pdf':
+        return 'pdf';
+      case 'image/jpeg':
+        return 'jpg';
+      case 'image/png':
+        return 'png';
+      case 'image/webp':
+        return 'webp';
+      case 'application/zip':
+        return 'zip';
+      default:
+        return switch (tipoFallback) {
+          'pdf' => 'pdf',
+          'imagem' => 'jpg',
+          'zip' => 'zip',
+          _ => 'bin',
+        };
+    }
+  }
 
   static String extensaoParaCache(MaterialEstudoModel material) {
     final doNome = material.nomeArquivo != null

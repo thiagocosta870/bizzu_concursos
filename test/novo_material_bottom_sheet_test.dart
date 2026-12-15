@@ -12,6 +12,7 @@ class _MaterialControllerFalso extends MaterialEstudoController {
   final List<String> assuntos;
   Map<String, String?>? materialSalvo;
   Map<String, dynamic>? anexoSalvo;
+  List<Map<String, dynamic>>? anexosSalvos;
 
   _MaterialControllerFalso({required this.concursos, this.assuntos = const []});
 
@@ -82,12 +83,55 @@ class _MaterialControllerFalso extends MaterialEstudoController {
       criadoEm: 1,
     );
   }
+
+  @override
+  Future<AnexoPreparado> prepararAnexo({
+    required Uint8List bytes,
+    required String nomeArquivo,
+  }) async => AnexoMaterialHelper.prepararAnexoParaUpload(
+    bytes: bytes,
+    nomeArquivo: nomeArquivo,
+  );
+
+  @override
+  Future<MaterialEstudoModel> salvarAnexos({
+    required String materia,
+    required String assunto,
+    String? concursoId,
+    required String titulo,
+    required List<AnexoPreparado> anexos,
+    void Function(double progresso)? aoProgredir,
+  }) async {
+    aoProgredir?.call(1.0);
+    anexosSalvos = anexos
+        .map(
+          (a) => {
+            'nomeArquivo': a.nomeArquivo,
+            'tipo': a.tipo,
+            'tamanhoBytes': a.tamanhoBytes,
+          },
+        )
+        .toList();
+    return MaterialEstudoModel(
+      id: 'anexo-multi',
+      materia: materia,
+      assunto: assunto,
+      concursoId: concursoId,
+      titulo: titulo.trim().isNotEmpty
+          ? titulo.trim()
+          : AnexoMaterialHelper.tituloPadraoDoArquivo(anexos.first.nomeArquivo),
+      tipo: anexos.first.tipo,
+      origem: MaterialEstudoModel.origemAnexo,
+      criadoEm: 1,
+    );
+  }
 }
 
 Future<void> _abrirModal(
   WidgetTester tester,
   _MaterialControllerFalso controller, {
   SelecionadorArquivoAnexo? selecionarArquivo,
+  SelecionadorArquivosAnexo? selecionarArquivos,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -100,6 +144,7 @@ Future<void> _abrirModal(
               builder: (context) => NovoMaterialBottomSheet(
                 controller: controller,
                 selecionarArquivo: selecionarArquivo,
+                selecionarArquivos: selecionarArquivos,
               ),
             ),
             child: const Text('Abrir'),
@@ -311,5 +356,68 @@ void main() {
       'mimeType': 'application/pdf',
       'tamanhoBytes': 2048,
     });
+  });
+
+  testWidgets('modo anexo permite selecionar múltiplas imagens e salvar galeria', (
+    tester,
+  ) async {
+    final controller = _MaterialControllerFalso(
+      concursos: [
+        ConcursoModel(
+          id: 'concurso-1',
+          nome: 'Órgão',
+          cargo: 'Cargo',
+          dataProva: '',
+          materias: 'Português',
+        ),
+      ],
+    );
+
+    await _abrirModal(
+      tester,
+      controller,
+      selecionarArquivos: ({required bool somenteImagens}) async {
+        if (somenteImagens) {
+          return [
+            (nome: 'pag3.jpg', bytes: Uint8List.fromList([1, 2, 3, 4])),
+          ];
+        }
+        return [
+          (nome: 'pag1.jpg', bytes: Uint8List.fromList([1, 2, 3, 4])),
+          (nome: 'pag2.jpg', bytes: Uint8List.fromList([5, 6, 7, 8])),
+        ];
+      },
+    );
+
+    await tester.tap(find.text('Anexo (PDF, Imagem ou ZIP)'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('materia-concurso-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Português').last);
+    await tester.pumpAndSettle();
+
+    final botaoEscolher = find.byKey(const ValueKey('escolher-anexo-material'));
+    await tester.ensureVisible(botaoEscolher);
+    await tester.tap(botaoEscolher);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('2 imagens'), findsOneWidget);
+
+    final botaoMais = find.byKey(
+      const ValueKey('adicionar-mais-imagens-material'),
+    );
+    await tester.ensureVisible(botaoMais);
+    await tester.tap(botaoMais);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('3 imagens'), findsOneWidget);
+
+    final salvar = find.widgetWithText(ElevatedButton, 'Salvar anexo');
+    await tester.ensureVisible(salvar);
+    await tester.tap(salvar);
+    await tester.pumpAndSettle();
+
+    expect(controller.anexosSalvos?.length, 3);
   });
 }

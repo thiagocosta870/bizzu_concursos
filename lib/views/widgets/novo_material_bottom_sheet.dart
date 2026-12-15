@@ -11,14 +11,21 @@ import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
 typedef SelecionadorArquivoAnexo =
     Future<({String nome, Uint8List bytes})?> Function();
 
+typedef SelecionadorArquivosAnexo =
+    Future<List<({String nome, Uint8List bytes})>> Function({
+      required bool somenteImagens,
+    });
+
 class NovoMaterialBottomSheet extends StatefulWidget {
   final MaterialEstudoController controller;
   final SelecionadorArquivoAnexo? selecionarArquivo;
+  final SelecionadorArquivosAnexo? selecionarArquivos;
 
   const NovoMaterialBottomSheet({
     super.key,
     required this.controller,
     this.selecionarArquivo,
+    this.selecionarArquivos,
   });
 
   @override
@@ -44,7 +51,7 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
   String _assunto = '';
   String _origem = MaterialEstudoModel.origemLink;
   String _tipo = 'video';
-  AnexoPreparado? _anexoPreparado;
+  final List<AnexoPreparado> _anexosPreparados = [];
   bool _preparandoAnexo = false;
   double _progressoUpload = 0;
   String? _erro;
@@ -56,6 +63,9 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
   int _consultaAssuntos = 0;
 
   bool get _modoAnexo => _origem == MaterialEstudoModel.origemAnexo;
+  bool get _apenasImagensSelecionadas =>
+      _anexosPreparados.isNotEmpty &&
+      _anexosPreparados.every((a) => a.tipo == 'imagem');
 
   @override
   void initState() {
@@ -144,7 +154,7 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
     }
   }
 
-  Future<void> _escolherArquivo() async {
+  Future<void> _escolherArquivos({bool adicionarImagens = false}) async {
     if (_salvando || _preparandoAnexo) return;
     setState(() {
       _preparandoAnexo = true;
@@ -152,44 +162,85 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
     });
 
     try {
-      String? nomeArquivo;
-      Uint8List? bytes;
+      final brutos = <({String nome, Uint8List bytes})>[];
 
-      if (widget.selecionarArquivo != null) {
-        final selecionado = await widget.selecionarArquivo!();
-        if (selecionado == null) {
-          if (mounted) setState(() => _preparandoAnexo = false);
-          return;
-        }
-        nomeArquivo = selecionado.nome;
-        bytes = selecionado.bytes;
-      } else {
-        final arquivo = await FilePicker.pickFile(
-          type: FileType.custom,
-          allowedExtensions: AnexoMaterialHelper.extensoesPermitidas,
+      if (widget.selecionarArquivos != null) {
+        brutos.addAll(
+          await widget.selecionarArquivos!(somenteImagens: adicionarImagens),
         );
-        if (arquivo == null) {
-          if (mounted) setState(() => _preparandoAnexo = false);
-          return;
+      } else if (widget.selecionarArquivo != null) {
+        final selecionado = await widget.selecionarArquivo!();
+        if (selecionado != null) brutos.add(selecionado);
+      } else {
+        final arquivos = await FilePicker.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: adicionarImagens
+              ? AnexoMaterialHelper.extensoesImagem
+              : AnexoMaterialHelper.extensoesPermitidas,
+        );
+        for (final arquivo in arquivos) {
+          final info = AnexoMaterialHelper.validarExtensao(arquivo.name);
+          final tamanhoBruto = await arquivo.length();
+          if (!info.isImagem && tamanhoBruto != null) {
+            AnexoMaterialHelper.validarTamanhoArquivo(tamanhoBruto);
+          }
+          final bytes = await arquivo.readAsBytes();
+          brutos.add((nome: arquivo.name, bytes: bytes));
         }
-        nomeArquivo = arquivo.name;
-        final info = AnexoMaterialHelper.validarExtensao(nomeArquivo);
-        final tamanhoBruto = await arquivo.length();
-        // Para não-imagens (PDF/ZIP), valida o limite de 5 MB antes mesmo de ler tudo para memória.
-        if (!info.isImagem && tamanhoBruto != null) {
-          AnexoMaterialHelper.validarTamanhoArquivo(tamanhoBruto);
-        }
-        bytes = await arquivo.readAsBytes();
       }
 
-      final preparado = await widget.controller.prepararAnexo(
-        bytes: bytes,
-        nomeArquivo: nomeArquivo,
+      if (brutos.isEmpty) {
+        if (mounted) setState(() => _preparandoAnexo = false);
+        return;
+      }
+
+      final novosPreparados = <AnexoPreparado>[];
+      for (final item in brutos) {
+        final preparado = await widget.controller.prepararAnexo(
+          bytes: item.bytes,
+          nomeArquivo: item.nome,
+        );
+        novosPreparados.add(preparado);
+      }
+
+      final temNaoImagem = novosPreparados.any((a) => a.tipo != 'imagem');
+      if (adicionarImagens && temNaoImagem) {
+        throw const FormatException(
+          'Selecione apenas imagens (JPG, PNG ou WEBP) para adicionar à galeria.',
+        );
+      }
+      if (!adicionarImagens && novosPreparados.length > 1 && temNaoImagem) {
+        throw const FormatException(
+          'Apenas imagens podem ser agrupadas no mesmo material. Para PDF ou ZIP, selecione 1 arquivo por vez.',
+        );
+      }
+
+      final listaResultante = adicionarImagens
+          ? [..._anexosPreparados, ...novosPreparados]
+          : novosPreparados;
+
+      final totalBytes = listaResultante.fold<int>(
+        0,
+        (soma, item) => soma + item.tamanhoBytes,
       );
+      if (listaResultante.length > widget.controller.cotaAnexos.maxAnexos) {
+        throw FormatException(
+          'Você pode enviar no máximo ${widget.controller.cotaAnexos.maxAnexos} '
+          'arquivos conforme o limite da sua conta.',
+        );
+      }
+      if (totalBytes > widget.controller.cotaAnexos.maxBytesTotais) {
+        throw FormatException(
+          'Os arquivos selecionados somam ${AnexoMaterialHelper.formatarTamanho(totalBytes)} '
+          'e excedem o limite total de ${AnexoMaterialHelper.formatarTamanho(widget.controller.cotaAnexos.maxBytesTotais)}.',
+        );
+      }
 
       if (!mounted) return;
       setState(() {
-        _anexoPreparado = preparado;
+        _anexosPreparados
+          ..clear()
+          ..addAll(listaResultante);
         _preparandoAnexo = false;
         _erro = null;
       });
@@ -222,7 +273,7 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
       setState(() => _erro = 'Selecione um concurso e uma matéria.');
       return;
     }
-    if (_modoAnexo && _anexoPreparado == null) {
+    if (_modoAnexo && _anexosPreparados.isEmpty) {
       setState(() => _erro = 'Selecione um arquivo (PDF, imagem ou ZIP).');
       return;
     }
@@ -235,17 +286,31 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
 
     try {
       if (_modoAnexo) {
-        await widget.controller.salvarAnexo(
-          concursoId: _concursoId,
-          materia: _materia!,
-          assunto: _assunto,
-          titulo: _titulo.text,
-          anexo: _anexoPreparado!,
-          aoProgredir: (progresso) {
-            if (!mounted) return;
-            setState(() => _progressoUpload = progresso);
-          },
-        );
+        if (_anexosPreparados.length == 1) {
+          await widget.controller.salvarAnexo(
+            concursoId: _concursoId,
+            materia: _materia!,
+            assunto: _assunto,
+            titulo: _titulo.text,
+            anexo: _anexosPreparados.first,
+            aoProgredir: (progresso) {
+              if (!mounted) return;
+              setState(() => _progressoUpload = progresso);
+            },
+          );
+        } else {
+          await widget.controller.salvarAnexos(
+            concursoId: _concursoId,
+            materia: _materia!,
+            assunto: _assunto,
+            titulo: _titulo.text,
+            anexos: List<AnexoPreparado>.from(_anexosPreparados),
+            aoProgredir: (progresso) {
+              if (!mounted) return;
+              setState(() => _progressoUpload = progresso);
+            },
+          );
+        }
       } else {
         await widget.controller.salvarMaterial(
           concursoId: _concursoId,
@@ -352,7 +417,11 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
   }
 
   Widget _secaoAnexo() {
-    final anexo = _anexoPreparado;
+    final totalBytes = _anexosPreparados.fold<int>(
+      0,
+      (soma, item) => soma + item.tamanhoBytes,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -378,17 +447,17 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Preparando e otimizando arquivo...',
+                    'Preparando e otimizando arquivo(s)...',
                     style: TextStyle(color: Colors.white),
                   ),
                 ),
               ],
             ),
           )
-        else if (anexo == null)
+        else if (_anexosPreparados.isEmpty)
           OutlinedButton.icon(
             key: const ValueKey('escolher-anexo-material'),
-            onPressed: _salvando ? null : _escolherArquivo,
+            onPressed: _salvando ? null : () => _escolherArquivos(),
             icon: const Icon(Icons.upload_file, color: AppCores.amareloBizzu),
             label: const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
@@ -405,7 +474,7 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'PDF, JPG, PNG, WEBP ou ZIP • Máx. 5 MB',
+                    'PDF, ZIP ou várias imagens (JPG, PNG, WEBP) • Máx. 5 MB/arquivo',
                     style: TextStyle(color: Color(0xFFB8C4CE), fontSize: 12),
                   ),
                 ],
@@ -420,7 +489,134 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
               ),
             ),
           )
-        else
+        else if (_apenasImagensSelecionadas) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16202A),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppCores.amareloBizzu, width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.photo_library_outlined,
+                      color: corBadgeTipoMaterial('imagem'),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _anexosPreparados.length == 1
+                            ? '1 imagem · ${AnexoMaterialHelper.formatarTamanho(totalBytes)}'
+                            : '${_anexosPreparados.length} imagens · ${AnexoMaterialHelper.formatarTamanho(totalBytes)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _salvando ? null : () => _escolherArquivos(),
+                      child: const Text(
+                        'Trocar',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 86,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _anexosPreparados.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final imgItem = _anexosPreparados[index];
+                      return Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              width: 86,
+                              height: 86,
+                              color: const Color(0xFF0A1118),
+                              child: Image.memory(
+                                imgItem.bytes,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const Center(
+                                  child: Icon(
+                                    Icons.image_outlined,
+                                    color: Colors.white54,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: InkWell(
+                              onTap: _salvando
+                                  ? null
+                                  : () => setState(
+                                      () => _anexosPreparados.removeAt(index),
+                                    ),
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const ValueKey('adicionar-mais-imagens-material'),
+                  onPressed: _salvando
+                      ? null
+                      : () => _escolherArquivos(adicionarImagens: true),
+                  icon: const Icon(
+                    Icons.add_photo_alternate_outlined,
+                    color: AppCores.amareloBizzu,
+                    size: 18,
+                  ),
+                  label: const Text(
+                    'Adicionar mais imagens',
+                    style: TextStyle(
+                      color: AppCores.amareloBizzu,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: AppCores.amareloBizzu.withValues(alpha: 0.6),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -434,13 +630,13 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: corBadgeTipoMaterial(
-                      anexo.tipo,
+                      _anexosPreparados.first.tipo,
                     ).withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
-                    iconeTipoMaterial(anexo.tipo),
-                    color: corBadgeTipoMaterial(anexo.tipo),
+                    iconeTipoMaterial(_anexosPreparados.first.tipo),
+                    color: corBadgeTipoMaterial(_anexosPreparados.first.tipo),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -449,7 +645,7 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        anexo.nomeArquivo,
+                        _anexosPreparados.first.nomeArquivo,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -471,14 +667,16 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
                             ),
                             decoration: BoxDecoration(
                               color: corBadgeTipoMaterial(
-                                anexo.tipo,
+                                _anexosPreparados.first.tipo,
                               ).withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              rotuloTipoMaterial(anexo.tipo),
+                              rotuloTipoMaterial(_anexosPreparados.first.tipo),
                               style: TextStyle(
-                                color: corBadgeTipoMaterial(anexo.tipo),
+                                color: corBadgeTipoMaterial(
+                                  _anexosPreparados.first.tipo,
+                                ),
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -486,34 +684,27 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
                           ),
                           Text(
                             AnexoMaterialHelper.formatarTamanho(
-                              anexo.tamanhoBytes,
+                              _anexosPreparados.first.tamanhoBytes,
                             ),
                             style: const TextStyle(
                               color: Color(0xFFB8C4CE),
                               fontSize: 12,
                             ),
                           ),
-                          if (anexo.foiComprimido)
-                            const Text(
-                              '• Imagem otimizada',
-                              style: TextStyle(
-                                color: Colors.greenAccent,
-                                fontSize: 11,
-                              ),
-                            ),
                         ],
                       ),
                     ],
                   ),
                 ),
                 IconButton(
-                  onPressed: _salvando ? null : _escolherArquivo,
+                  onPressed: _salvando ? null : () => _escolherArquivos(),
                   icon: const Icon(Icons.swap_horiz, color: Colors.white70),
                   tooltip: 'Trocar arquivo',
                 ),
               ],
             ),
           ),
+        ],
         if (_salvando) ...[
           const SizedBox(height: 12),
           ClipRRect(
@@ -528,8 +719,8 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
           const SizedBox(height: 6),
           Text(
             _progressoUpload > 0
-                ? 'Enviando anexo... ${(_progressoUpload * 100).round()}%'
-                : 'Iniciando envio do anexo...',
+                ? 'Enviando anexo(s)... ${(_progressoUpload * 100).round()}%'
+                : 'Iniciando envio...',
             style: const TextStyle(color: Color(0xFFB8C4CE), fontSize: 12),
           ),
         ],
@@ -618,7 +809,7 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
         _concursoId != null &&
         _materia != null &&
         !_carregandoAssuntos &&
-        (!_modoAnexo || _anexoPreparado != null);
+        (!_modoAnexo || _anexosPreparados.isNotEmpty);
 
     return SafeArea(
       top: false,

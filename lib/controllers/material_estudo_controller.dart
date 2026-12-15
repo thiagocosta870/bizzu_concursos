@@ -152,28 +152,58 @@ class MaterialEstudoController {
     required String titulo,
     required AnexoPreparado anexo,
     void Function(double progresso)? aoProgredir,
+  }) => salvarAnexos(
+    materia: materia,
+    assunto: assunto,
+    concursoId: concursoId,
+    titulo: titulo,
+    anexos: [anexo],
+    aoProgredir: aoProgredir,
+  );
+
+  Future<MaterialEstudoModel> salvarAnexos({
+    required String materia,
+    required String assunto,
+    String? concursoId,
+    required String titulo,
+    required List<AnexoPreparado> anexos,
+    void Function(double progresso)? aoProgredir,
   }) async {
-    AnexoMaterialHelper.validarExtensao(anexo.nomeArquivo);
-    AnexoMaterialHelper.validarTamanhoArquivo(anexo.tamanhoBytes);
+    if (anexos.isEmpty) {
+      throw const FormatException('Selecione pelo menos um arquivo.');
+    }
+    if (anexos.length > 1 && anexos.any((item) => item.tipo != 'imagem')) {
+      throw const FormatException(
+        'Apenas imagens podem ser agrupadas no mesmo material. Para PDF ou ZIP, envie 1 arquivo por material.',
+      );
+    }
+
+    var totalBytes = 0;
+    for (final anexo in anexos) {
+      AnexoMaterialHelper.validarExtensao(anexo.nomeArquivo);
+      AnexoMaterialHelper.validarTamanhoArquivo(anexo.tamanhoBytes);
+      totalBytes += anexo.tamanhoBytes;
+    }
 
     final existentes = await _repository.buscarMateriais(_uid);
     AnexoMaterialHelper.validarCotaUsuario(
       materiaisExistentes: existentes,
-      novoTamanhoBytes: anexo.tamanhoBytes,
+      quantidadeNovosAnexos: anexos.length,
+      novoTamanhoBytes: totalBytes,
       cota: cotaAnexos,
     );
 
     final tituloFinal = titulo.trim().isNotEmpty
         ? titulo.trim()
-        : AnexoMaterialHelper.tituloPadraoDoArquivo(anexo.nomeArquivo);
+        : AnexoMaterialHelper.tituloPadraoDoArquivo(anexos.first.nomeArquivo);
 
-    return _repository.salvarAnexo(
+    return _repository.salvarAnexos(
       uid: _uid,
       materia: materia.trim(),
       assunto: assunto.trim(),
       concursoId: concursoId?.trim(),
       titulo: tituloFinal,
-      anexo: anexo,
+      anexos: anexos,
       aoProgredir: aoProgredir,
     );
   }
@@ -195,8 +225,13 @@ class MaterialEstudoController {
   }
 
   Future<File> obterArquivoAnexo(MaterialEstudoModel material) async {
+    final arquivos = await obterArquivosAnexo(material);
+    return arquivos.first;
+  }
+
+  Future<List<File>> obterArquivosAnexo(MaterialEstudoModel material) async {
     try {
-      return await _repository.obterArquivoLocal(material);
+      return await _repository.obterArquivosLocais(material);
     } on FirebaseException catch (e) {
       if (e.code == 'object-not-found') {
         throw StateError(

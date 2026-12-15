@@ -112,9 +112,13 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
 
   Widget _badgeTipo(MaterialEstudoModel item) {
     final cor = corBadgeTipoMaterial(item.tipo);
-    final rotulo = rotuloTipoMaterial(item.tipo);
-    final tamanho = item.isAnexo && item.tamanhoBytes != null
-        ? AnexoMaterialHelper.formatarTamanho(item.tamanhoBytes!)
+    final multiplasImagens =
+        item.isAnexo && item.tipo == 'imagem' && item.quantidadeAnexos > 1;
+    final rotulo = multiplasImagens
+        ? '${item.quantidadeAnexos} imagens'
+        : rotuloTipoMaterial(item.tipo);
+    final tamanho = item.isAnexo && item.tamanhoTotalBytes > 0
+        ? AnexoMaterialHelper.formatarTamanho(item.tamanhoTotalBytes)
         : null;
 
     return Wrap(
@@ -133,8 +137,14 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (item.isAnexo) ...[
-                Icon(Icons.attach_file, size: 11, color: cor),
-                const SizedBox(width: 2),
+                Icon(
+                  multiplasImagens
+                      ? Icons.photo_library_outlined
+                      : Icons.attach_file,
+                  size: 11,
+                  color: cor,
+                ),
+                const SizedBox(width: 3),
               ],
               Text(
                 rotulo,
@@ -339,7 +349,10 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                         itemBuilder: (context, index) {
                           final item = itens[index];
                           final detalheOrigem = item.isAnexo
-                              ? (item.nomeArquivo ?? 'Arquivo anexado')
+                              ? (item.tipo == 'imagem' &&
+                                        item.quantidadeAnexos > 1
+                                    ? resumoAnexoMaterial(item)
+                                    : (item.nomeArquivo ?? 'Arquivo anexado'))
                               : (Uri.tryParse(item.url)?.host ?? item.url);
                           final corIcone = item.isAnexo
                               ? corBadgeTipoMaterial(item.tipo)
