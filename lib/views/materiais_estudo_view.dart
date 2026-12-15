@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
+import 'package:bizzu_concursos/models/anexo_material_helper.dart';
 import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
@@ -19,6 +20,8 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
     'todos': 'Todos',
     'video': 'Vídeo',
     'pdf': 'PDF',
+    'imagem': 'Imagem',
+    'zip': 'ZIP',
     'site': 'Curso / Site',
     'outro': 'Outro',
   };
@@ -48,7 +51,7 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
     await abrirMaterialComConfirmacao(context, _controller, material);
   }
 
-  Future<bool> _confirmarExclusao() async {
+  Future<bool> _confirmarExclusao(MaterialEstudoModel material) async {
     final confirmou = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -57,9 +60,11 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
           'Apagar material?',
           style: TextStyle(color: Colors.white),
         ),
-        content: const Text(
-          'Tem certeza que deseja excluir este material?',
-          style: TextStyle(color: Colors.white70),
+        content: Text(
+          material.isAnexo
+              ? 'Tem certeza que deseja excluir este anexo? O arquivo também será removido da nuvem.'
+              : 'Tem certeza que deseja excluir este material?',
+          style: const TextStyle(color: Colors.white70),
         ),
         actions: [
           TextButton(
@@ -82,14 +87,14 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
     return confirmou == true;
   }
 
-  Future<void> _excluir(String id) async {
-    setState(() => _excluindoIds.add(id));
+  Future<void> _excluir(MaterialEstudoModel material) async {
+    setState(() => _excluindoIds.add(material.id));
     try {
-      await _controller.excluirMaterial(id);
+      await _controller.excluirMaterial(material);
       _mensagem('Material apagado.');
     } catch (_) {
       if (!mounted) return;
-      setState(() => _excluindoIds.remove(id));
+      setState(() => _excluindoIds.remove(material.id));
       _mensagem('Não foi possível apagar o material.', erro: true);
     }
   }
@@ -105,12 +110,62 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
     if (salvo == true) _mensagem('Material salvo.');
   }
 
-  IconData _icone(String tipo) => switch (tipo) {
-    'video' => Icons.play_circle_outline,
-    'pdf' => Icons.picture_as_pdf_outlined,
-    'site' => Icons.language,
-    _ => Icons.link,
-  };
+  Widget _badgeTipo(MaterialEstudoModel item) {
+    final cor = corBadgeTipoMaterial(item.tipo);
+    final rotulo = rotuloTipoMaterial(item.tipo);
+    final tamanho = item.isAnexo && item.tamanhoBytes != null
+        ? AnexoMaterialHelper.formatarTamanho(item.tamanhoBytes!)
+        : null;
+
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: cor.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: cor.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (item.isAnexo) ...[
+                Icon(Icons.attach_file, size: 11, color: cor),
+                const SizedBox(width: 2),
+              ],
+              Text(
+                rotulo,
+                style: TextStyle(
+                  color: cor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (tamanho != null)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              tamanho,
+              style: const TextStyle(
+                color: Color(0xFFB8C4CE),
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -157,7 +212,7 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
               style: const TextStyle(color: Colors.white),
               onChanged: (valor) => setState(() => _busca = valor),
               decoration: InputDecoration(
-                hintText: 'Buscar por título, matéria ou assunto',
+                hintText: 'Buscar por título, matéria, assunto ou arquivo',
                 hintStyle: const TextStyle(color: Colors.white38),
                 prefixIcon: const Icon(Icons.search, color: Colors.white54),
                 filled: true,
@@ -179,6 +234,15 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                     (item) => Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
+                        avatar: item.key == 'todos'
+                            ? null
+                            : Icon(
+                                iconeTipoMaterial(item.key),
+                                size: 16,
+                                color: _tipo == item.key
+                                    ? Colors.black
+                                    : corBadgeTipoMaterial(item.key),
+                              ),
                         label: Text(
                           item.value,
                           style: TextStyle(
@@ -233,7 +297,7 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         todos.isEmpty
-                            ? 'Seus links salvos ao finalizar estudos ou adicionados no + aparecerão aqui.'
+                            ? 'Seus links e anexos salvos ao finalizar estudos ou adicionados no + aparecerão aqui.'
                             : 'Nenhum material encontrado para estes filtros.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
@@ -274,13 +338,17 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                         itemCount: itens.length,
                         itemBuilder: (context, index) {
                           final item = itens[index];
-                          final dominio =
-                              Uri.tryParse(item.url)?.host ?? item.url;
+                          final detalheOrigem = item.isAnexo
+                              ? (item.nomeArquivo ?? 'Arquivo anexado')
+                              : (Uri.tryParse(item.url)?.host ?? item.url);
+                          final corIcone = item.isAnexo
+                              ? corBadgeTipoMaterial(item.tipo)
+                              : AppCores.amareloBizzu;
                           return Dismissible(
                             key: Key(item.id),
                             direction: DismissDirection.endToStart,
-                            confirmDismiss: (_) => _confirmarExclusao(),
-                            onDismissed: (_) => _excluir(item.id),
+                            confirmDismiss: (_) => _confirmarExclusao(item),
+                            onDismissed: (_) => _excluir(item),
                             background: Container(
                               margin: const EdgeInsets.only(bottom: 12),
                               alignment: Alignment.centerRight,
@@ -304,32 +372,38 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                               child: ListTile(
                                 onTap: () => _abrir(item),
                                 contentPadding: const EdgeInsets.all(16),
-                                leading: Icon(
-                                  _icone(item.tipo),
-                                  color: AppCores.amareloBizzu,
+                                leading: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: corIcone.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    iconeTipoMaterial(item.tipo),
+                                    color: corIcone,
+                                  ),
                                 ),
                                 title: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      _tipos[item.tipo] ?? 'Outro',
-                                      style: const TextStyle(
-                                        color: Colors.white54,
-                                        fontSize: 12,
-                                      ),
-                                    ),
+                                    _badgeTipo(item),
+                                    const SizedBox(height: 6),
                                     Text(
                                       item.materia,
                                       style: const TextStyle(
                                         color: AppCores.amareloBizzu,
                                         fontWeight: FontWeight.bold,
+                                        fontSize: 13,
                                       ),
                                     ),
+                                    const SizedBox(height: 2),
                                     Text(
                                       item.titulo,
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 16,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ],
@@ -340,29 +414,41 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                                     if (item.assunto.isNotEmpty &&
                                         item.titulo.trim() !=
                                             item.assunto.trim())
-                                      Text(
-                                        item.assunto,
-                                        style: const TextStyle(
-                                          color: Colors.white70,
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          item.assunto,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                          ),
                                         ),
                                       ),
-                                    Text(
-                                      dominio,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white38,
-                                        fontSize: 12,
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        detalheOrigem,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white38,
+                                          fontSize: 12,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                                 trailing: IconButton(
-                                  icon: const Icon(
-                                    Icons.open_in_new,
+                                  icon: Icon(
+                                    item.isAnexo
+                                        ? (item.tipo == 'imagem'
+                                              ? Icons.visibility_outlined
+                                              : Icons.file_open_outlined)
+                                        : Icons.open_in_new,
                                     color: Colors.white70,
                                   ),
-                                  tooltip: 'Abrir link',
+                                  tooltip: item.isAnexo
+                                      ? 'Abrir anexo'
+                                      : 'Abrir link',
                                   onPressed: () => _abrir(item),
                                 ),
                               ),

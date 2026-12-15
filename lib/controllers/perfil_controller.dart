@@ -106,6 +106,7 @@ class PerfilController {
     try {
       final erroReautenticacao = await _reautenticar(usuario, senha);
       if (erroReautenticacao != null) return erroReautenticacao;
+      await _repository.excluirArquivosUsuario(usuario.uid);
       await _repository.excluirDadosUsuario(usuario.uid);
       dadosRemovidos = true;
       await usuario.delete();

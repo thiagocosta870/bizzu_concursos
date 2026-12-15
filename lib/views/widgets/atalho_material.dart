@@ -1,13 +1,48 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
+import 'package:bizzu_concursos/models/anexo_material_helper.dart';
 import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
+import 'package:bizzu_concursos/views/widgets/visualizador_imagem_view.dart';
+
+IconData iconeTipoMaterial(String tipo) => switch (tipo) {
+  'video' => Icons.play_circle_outline,
+  'pdf' => Icons.picture_as_pdf_outlined,
+  'imagem' => Icons.image_outlined,
+  'zip' => Icons.folder_zip_outlined,
+  'site' => Icons.language,
+  _ => Icons.link,
+};
+
+Color corBadgeTipoMaterial(String tipo) => switch (tipo) {
+  'pdf' => const Color(0xFFE57373),
+  'imagem' => const Color(0xFF4FC3F7),
+  'zip' => const Color(0xFFFFB74D),
+  'video' => const Color(0xFFBA68C8),
+  'site' => const Color(0xFF81C784),
+  _ => const Color(0xFFB0BEC5),
+};
+
+String rotuloTipoMaterial(String tipo) => switch (tipo) {
+  'video' => 'Vídeo',
+  'pdf' => 'PDF',
+  'imagem' => 'Imagem',
+  'zip' => 'ZIP',
+  'site' => 'Curso / Site',
+  _ => 'Outro',
+};
 
 Future<void> abrirMaterialComConfirmacao(
   BuildContext context,
   MaterialEstudoController controller,
   MaterialEstudoModel material,
 ) async {
+  if (material.isAnexo) {
+    await _abrirAnexo(context, controller, material);
+    return;
+  }
+
   final dominio = Uri.tryParse(material.url)?.host ?? '';
   final confirmado = await showDialog<bool>(
     context: context,
@@ -59,6 +94,97 @@ Future<void> abrirMaterialComConfirmacao(
   }
 }
 
+Future<void> _abrirAnexo(
+  BuildContext context,
+  MaterialEstudoController controller,
+  MaterialEstudoModel material,
+) async {
+  var dialogoAberto = true;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: const Color(0xFF101820),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Colors.white12),
+        ),
+        content: const Row(
+          children: [
+            CircularProgressIndicator(color: AppCores.amareloBizzu),
+            SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Abrindo anexo...',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ).whenComplete(() => dialogoAberto = false);
+
+  File? arquivo;
+  Object? erro;
+  try {
+    arquivo = await controller.obterArquivoAnexo(material);
+  } catch (e) {
+    erro = e;
+  }
+
+  if (dialogoAberto && context.mounted) {
+    Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  if (!context.mounted) return;
+
+  if (erro != null || arquivo == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          MaterialEstudoController.descreverErro(
+            erro ?? StateError('Não foi possível abrir o anexo.'),
+          ),
+        ),
+        backgroundColor: Colors.redAccent,
+      ),
+    );
+    return;
+  }
+
+  if (material.tipo == 'imagem') {
+    final tamanho = material.tamanhoBytes != null
+        ? AnexoMaterialHelper.formatarTamanho(material.tamanhoBytes!)
+        : null;
+    final subtitulo = [?material.nomeArquivo, ?tamanho].join(' • ');
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VisualizadorImagemView(
+          titulo: material.titulo,
+          arquivo: arquivo!,
+          subtitulo: subtitulo.isEmpty ? null : subtitulo,
+        ),
+      ),
+    );
+    return;
+  }
+
+  try {
+    await controller.abrirArquivoNativo(arquivo, mimeType: material.mimeType);
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(MaterialEstudoController.descreverErro(e)),
+        backgroundColor: Colors.redAccent,
+      ),
+    );
+  }
+}
+
 class AtalhoMaterial extends StatelessWidget {
   final List<MaterialEstudoModel> materiais;
 
@@ -83,7 +209,7 @@ class AtalhoMaterial extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                'Links deste assunto',
+                'Materiais deste assunto',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 18,
@@ -97,17 +223,31 @@ class AtalhoMaterial extends StatelessWidget {
                 itemCount: materiais.length,
                 itemBuilder: (context, index) {
                   final item = materiais[index];
+                  final subtitulo = item.isAnexo
+                      ? [
+                          rotuloTipoMaterial(item.tipo),
+                          if (item.tamanhoBytes != null)
+                            AnexoMaterialHelper.formatarTamanho(
+                              item.tamanhoBytes!,
+                            ),
+                          ?item.nomeArquivo,
+                        ].join(' • ')
+                      : (Uri.tryParse(item.url)?.host ?? item.url);
                   return ListTile(
-                    leading: const Icon(
-                      Icons.link,
-                      color: AppCores.amareloBizzu,
+                    leading: Icon(
+                      iconeTipoMaterial(item.tipo),
+                      color: item.isAnexo
+                          ? corBadgeTipoMaterial(item.tipo)
+                          : AppCores.amareloBizzu,
                     ),
                     title: Text(
                       item.titulo,
                       style: const TextStyle(color: Colors.white),
                     ),
                     subtitle: Text(
-                      Uri.tryParse(item.url)?.host ?? item.url,
+                      subtitulo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white54),
                     ),
                     onTap: () => Navigator.pop(sheetContext, item),
@@ -129,11 +269,21 @@ class AtalhoMaterial extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    icon: const Icon(Icons.link, color: Colors.white70),
-    tooltip: materiais.length == 1
-        ? 'Abrir link de estudo'
-        : 'Ver links de estudo',
-    onPressed: () => _selecionar(context),
-  );
+  Widget build(BuildContext context) {
+    final unicoAnexo = materiais.length == 1 && materiais.first.isAnexo;
+    return IconButton(
+      icon: Icon(
+        unicoAnexo
+            ? iconeTipoMaterial(materiais.first.tipo)
+            : (materiais.any((m) => m.isAnexo)
+                  ? Icons.attach_file
+                  : Icons.link),
+        color: Colors.white70,
+      ),
+      tooltip: materiais.length == 1
+          ? (unicoAnexo ? 'Abrir anexo de estudo' : 'Abrir link de estudo')
+          : 'Ver materiais de estudo',
+      onPressed: () => _selecionar(context),
+    );
+  }
 }

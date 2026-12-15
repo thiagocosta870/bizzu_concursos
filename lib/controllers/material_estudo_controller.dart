@@ -1,15 +1,32 @@
+import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:bizzu_concursos/models/anexo_material_helper.dart';
 import 'package:bizzu_concursos/models/concurso_model.dart';
 import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/models/repositories/assunto_repository.dart';
 import 'package:bizzu_concursos/models/repositories/concurso_repository.dart';
 import 'package:bizzu_concursos/models/repositories/material_estudo_repository.dart';
 
+AnexoPreparado _prepararAnexoEmIsolate(
+  ({Uint8List bytes, String nomeArquivo}) entrada,
+) => AnexoMaterialHelper.prepararAnexoParaUpload(
+  bytes: entrada.bytes,
+  nomeArquivo: entrada.nomeArquivo,
+);
+
 class MaterialEstudoController {
   late final MaterialEstudoRepository _repository = MaterialEstudoRepository();
   late final ConcursoRepository _concursoRepository = ConcursoRepository();
   late final AssuntoRepository _assuntoRepository = AssuntoRepository();
+
+  /// Cota padrão de anexos por usuário.
+  /// Pode ser sobrescrita no construtor quando houver planos Free/Pro.
+  final CotaAnexosPlano cotaAnexos;
+
+  MaterialEstudoController({this.cotaAnexos = CotaAnexosPlano.padrao});
 
   String get _uid {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -86,7 +103,7 @@ class MaterialEstudoController {
     required String tipo,
   }) async {
     final urlNormalizada = normalizarUrl(url);
-    if (!const {'video', 'pdf', 'site', 'outro'}.contains(tipo)) {
+    if (!MaterialEstudoModel.tiposSuportados.contains(tipo)) {
       throw const FormatException('Selecione um tipo de material válido.');
     }
     final tituloFinal = titulo.trim().isNotEmpty
@@ -102,13 +119,67 @@ class MaterialEstudoController {
       titulo: tituloFinal,
       url: urlNormalizada,
       tipo: tipo,
+      origem: MaterialEstudoModel.origemLink,
       criadoEm: DateTime.now().millisecondsSinceEpoch,
     );
     await _repository.salvarMaterial(_uid, material);
   }
 
-  Future<void> excluirMaterial(String materialId) =>
-      _repository.excluirMaterial(_uid, materialId);
+  Future<AnexoPreparado> prepararAnexo({
+    required Uint8List bytes,
+    required String nomeArquivo,
+  }) async {
+    final info = AnexoMaterialHelper.validarExtensao(nomeArquivo);
+    if (bytes.isEmpty) {
+      throw const FormatException('O arquivo selecionado está vazio.');
+    }
+    if (!info.isImagem) {
+      return AnexoMaterialHelper.prepararAnexoParaUpload(
+        bytes: bytes,
+        nomeArquivo: nomeArquivo,
+      );
+    }
+    return compute(_prepararAnexoEmIsolate, (
+      bytes: bytes,
+      nomeArquivo: nomeArquivo,
+    ));
+  }
+
+  Future<MaterialEstudoModel> salvarAnexo({
+    required String materia,
+    required String assunto,
+    String? concursoId,
+    required String titulo,
+    required AnexoPreparado anexo,
+    void Function(double progresso)? aoProgredir,
+  }) async {
+    AnexoMaterialHelper.validarExtensao(anexo.nomeArquivo);
+    AnexoMaterialHelper.validarTamanhoArquivo(anexo.tamanhoBytes);
+
+    final existentes = await _repository.buscarMateriais(_uid);
+    AnexoMaterialHelper.validarCotaUsuario(
+      materiaisExistentes: existentes,
+      novoTamanhoBytes: anexo.tamanhoBytes,
+      cota: cotaAnexos,
+    );
+
+    final tituloFinal = titulo.trim().isNotEmpty
+        ? titulo.trim()
+        : AnexoMaterialHelper.tituloPadraoDoArquivo(anexo.nomeArquivo);
+
+    return _repository.salvarAnexo(
+      uid: _uid,
+      materia: materia.trim(),
+      assunto: assunto.trim(),
+      concursoId: concursoId?.trim(),
+      titulo: tituloFinal,
+      anexo: anexo,
+      aoProgredir: aoProgredir,
+    );
+  }
+
+  Future<void> excluirMaterial(MaterialEstudoModel material) =>
+      _repository.excluirMaterial(_uid, material);
 
   Future<void> abrirLink(String url) async {
     final uri = Uri.parse(normalizarUrl(url));
@@ -121,6 +192,70 @@ class MaterialEstudoController {
         'Não foi possível abrir o link. Verifique seu navegador.',
       );
     }
+  }
+
+  Future<File> obterArquivoAnexo(MaterialEstudoModel material) async {
+    try {
+      return await _repository.obterArquivoLocal(material);
+    } on FirebaseException catch (e) {
+      if (e.code == 'object-not-found') {
+        throw StateError(
+          'Este arquivo não foi encontrado na nuvem. Ele pode ter sido removido.',
+        );
+      }
+      if (e.code == 'unauthorized' || e.code == 'unauthenticated') {
+        throw StateError(
+          'Sem permissão para baixar o anexo. Entre novamente na sua conta.',
+        );
+      }
+      throw StateError(
+        'Não foi possível baixar o anexo. Verifique sua conexão e tente novamente.',
+      );
+    }
+  }
+
+  Future<void> abrirArquivoNativo(File arquivo, {String? mimeType}) async {
+    final resultado = await OpenFilex.open(arquivo.path, type: mimeType);
+    switch (resultado.type) {
+      case ResultType.done:
+        return;
+      case ResultType.noAppToOpen:
+        throw StateError(
+          'Nenhum aplicativo instalado no celular consegue abrir este tipo de arquivo.',
+        );
+      case ResultType.permissionDenied:
+        throw StateError('Sem permissão para abrir o arquivo no aparelho.');
+      case ResultType.fileNotFound:
+        throw StateError(
+          'Arquivo não encontrado no cache local. Tente abrir novamente.',
+        );
+      case ResultType.error:
+        throw StateError(
+          'Não foi possível abrir o arquivo. Verifique se há um leitor instalado.',
+        );
+    }
+  }
+
+  static String descreverErro(Object erro) {
+    if (erro is FormatException) return erro.message;
+    if (erro is StateError) return erro.message;
+    if (erro is FirebaseException) {
+      switch (erro.code) {
+        case 'unauthorized':
+        case 'permission-denied':
+          return 'Sem permissão para enviar anexos. Verifique seu login ou as regras do Storage.';
+        case 'unauthenticated':
+          return 'Sessão expirada. Entre novamente na sua conta.';
+        case 'quota-exceeded':
+          return 'Limite de armazenamento atingido no momento. Tente novamente mais tarde.';
+        case 'canceled':
+          return 'Envio cancelado.';
+        case 'retry-limit-exceeded':
+        case 'unavailable':
+          return 'Falha de conexão ao enviar o anexo. Verifique sua internet e tente novamente.';
+      }
+    }
+    return 'Não foi possível concluir a operação. Tente novamente.';
   }
 
   static String normalizarBusca(String valor) {
@@ -171,7 +306,7 @@ class MaterialEstudoController {
     return materiais.where((material) {
       if (tipo != 'todos' && material.tipo != tipo) return false;
       final texto = normalizarBusca(
-        '${material.titulo} ${material.materia} ${material.assunto}',
+        '${material.titulo} ${material.materia} ${material.assunto} ${material.nomeArquivo ?? ''}',
       );
       return texto.contains(termo);
     }).toList();

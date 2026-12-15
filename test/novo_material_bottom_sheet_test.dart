@@ -1,5 +1,8 @@
+import 'dart:typed_data';
 import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
+import 'package:bizzu_concursos/models/anexo_material_helper.dart';
 import 'package:bizzu_concursos/models/concurso_model.dart';
+import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/views/widgets/novo_material_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +11,7 @@ class _MaterialControllerFalso extends MaterialEstudoController {
   final List<ConcursoModel> concursos;
   final List<String> assuntos;
   Map<String, String?>? materialSalvo;
+  Map<String, dynamic>? anexoSalvo;
 
   _MaterialControllerFalso({required this.concursos, this.assuntos = const []});
 
@@ -38,12 +42,53 @@ class _MaterialControllerFalso extends MaterialEstudoController {
       'tipo': tipo,
     };
   }
+
+  @override
+  Future<MaterialEstudoModel> salvarAnexo({
+    required String materia,
+    required String assunto,
+    String? concursoId,
+    required String titulo,
+    required AnexoPreparado anexo,
+    void Function(double progresso)? aoProgredir,
+  }) async {
+    aoProgredir?.call(0.5);
+    aoProgredir?.call(1.0);
+    final tituloFinal = titulo.trim().isNotEmpty
+        ? titulo.trim()
+        : AnexoMaterialHelper.tituloPadraoDoArquivo(anexo.nomeArquivo);
+    anexoSalvo = {
+      'concursoId': concursoId,
+      'materia': materia,
+      'assunto': assunto,
+      'titulo': tituloFinal,
+      'nomeArquivo': anexo.nomeArquivo,
+      'tipo': anexo.tipo,
+      'mimeType': anexo.mimeType,
+      'tamanhoBytes': anexo.tamanhoBytes,
+    };
+    return MaterialEstudoModel(
+      id: 'anexo-1',
+      materia: materia,
+      assunto: assunto,
+      concursoId: concursoId,
+      titulo: tituloFinal,
+      tipo: anexo.tipo,
+      origem: MaterialEstudoModel.origemAnexo,
+      storagePath: 'usuarios/u1/materiais/anexo-1_${anexo.nomeArquivo}',
+      nomeArquivo: anexo.nomeArquivo,
+      tamanhoBytes: anexo.tamanhoBytes,
+      mimeType: anexo.mimeType,
+      criadoEm: 1,
+    );
+  }
 }
 
 Future<void> _abrirModal(
   WidgetTester tester,
-  _MaterialControllerFalso controller,
-) async {
+  _MaterialControllerFalso controller, {
+  SelecionadorArquivoAnexo? selecionarArquivo,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -52,8 +97,10 @@ Future<void> _abrirModal(
             onPressed: () => showModalBottomSheet<bool>(
               context: context,
               isScrollControlled: true,
-              builder: (context) =>
-                  NovoMaterialBottomSheet(controller: controller),
+              builder: (context) => NovoMaterialBottomSheet(
+                controller: controller,
+                selecionarArquivo: selecionarArquivo,
+              ),
             ),
             child: const Text('Abrir'),
           ),
@@ -204,5 +251,65 @@ void main() {
           .onPressed,
       isNull,
     );
+  });
+
+  testWidgets('modo anexo escolhe PDF e usa nome sem extensão como título padrão', (
+    tester,
+  ) async {
+    final controller = _MaterialControllerFalso(
+      concursos: [
+        ConcursoModel(
+          id: 'concurso-1',
+          nome: 'Órgão',
+          cargo: 'Cargo',
+          dataProva: '',
+          materias: 'Direito Constitucional',
+        ),
+      ],
+      assuntos: ['Direitos Fundamentais'],
+    );
+    await _abrirModal(
+      tester,
+      controller,
+      selecionarArquivo: () async => (
+        nome: 'Resumo Art 5.pdf',
+        bytes: Uint8List.fromList(List.filled(2048, 7)),
+      ),
+    );
+
+    await tester.tap(find.text('Anexo (PDF, Imagem ou ZIP)'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextField, 'Link (URL)'), findsNothing);
+    expect(find.byKey(const ValueKey('escolher-anexo-material')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('materia-concurso-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Direito Constitucional').last);
+    await tester.pumpAndSettle();
+
+    final botaoEscolher = find.byKey(const ValueKey('escolher-anexo-material'));
+    await tester.ensureVisible(botaoEscolher);
+    await tester.tap(botaoEscolher);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Resumo Art 5.pdf'), findsOneWidget);
+    expect(find.text('2 KB'), findsOneWidget);
+
+    final salvar = find.widgetWithText(ElevatedButton, 'Salvar anexo');
+    await tester.ensureVisible(salvar);
+    await tester.tap(salvar);
+    await tester.pumpAndSettle();
+
+    expect(controller.anexoSalvo, {
+      'concursoId': 'concurso-1',
+      'materia': 'Direito Constitucional',
+      'assunto': '',
+      'titulo': 'Resumo Art 5',
+      'nomeArquivo': 'Resumo Art 5.pdf',
+      'tipo': 'pdf',
+      'mimeType': 'application/pdf',
+      'tamanhoBytes': 2048,
+    });
   });
 }
