@@ -11,6 +11,12 @@ class CadastroConcursoIaView extends StatefulWidget {
 }
 
 class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
+  static const _corFundo = Color(0xFF02080C);
+  static const _corSuperficie = Color(0xFF101820);
+  static const _corBordaSutil = Colors.white12;
+  static const _corBordaCampo = Colors.white24;
+  static const _corTextoSecundario = Color(0xFFB8C4CE);
+
   final fluxo = CadastroConcursoIaController();
   final orgao = TextEditingController();
   final cargo = TextEditingController();
@@ -28,6 +34,57 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
     data.dispose();
     busca.dispose();
     super.dispose();
+  }
+
+  ButtonStyle get _estiloBotaoPrimario => ElevatedButton.styleFrom(
+    backgroundColor: AppCores.amareloBizzu,
+    foregroundColor: Colors.black,
+    disabledBackgroundColor: AppCores.amareloBizzu.withValues(alpha: 0.35),
+    disabledForegroundColor: Colors.black54,
+    minimumSize: const Size.fromHeight(50),
+    elevation: 0,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+  );
+
+  ButtonStyle get _estiloBotaoSecundario => OutlinedButton.styleFrom(
+    foregroundColor: Colors.white,
+    disabledForegroundColor: Colors.white38,
+    minimumSize: const Size.fromHeight(48),
+    side: const BorderSide(color: Colors.white38, width: 1.2),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+  );
+
+  InputDecoration _decoracaoCampo(
+    String label, {
+    String? hint,
+    IconData? icone,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: const TextStyle(color: _corTextoSecundario),
+      floatingLabelStyle: const TextStyle(color: AppCores.amareloBizzu),
+      hintStyle: const TextStyle(color: _corTextoSecundario),
+      prefixIcon: icone != null
+          ? Icon(icone, color: AppCores.amareloBizzu)
+          : null,
+      filled: true,
+      fillColor: _corSuperficie,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _corBordaCampo),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppCores.amareloBizzu, width: 1.8),
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _corBordaCampo),
+      ),
+    );
   }
 
   Future<void> executar(Future<void> Function() tarefa) async {
@@ -76,6 +133,20 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
       initialDate: DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.dark(
+              primary: AppCores.amareloBizzu,
+              onPrimary: Colors.black,
+              surface: _corSuperficie,
+              onSurface: Colors.white,
+            ),
+            dialogTheme: const DialogThemeData(backgroundColor: _corFundo),
+          ),
+          child: child!,
+        );
+      },
     );
     if (selecionada != null) {
       data.text = fluxo.cadastro.formatarDataParaExibicao(selecionada);
@@ -97,6 +168,38 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
     if (mounted) Navigator.pop(context, true);
   });
 
+  Widget _construirBannerErro(String mensagem) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.redAccent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.65)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              mensagem,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cargos = (fluxo.cargos?['cargos'] as List? ?? [])
@@ -107,117 +210,454 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
           ),
         )
         .toList();
+    final dataEdital = fluxo.cadastro.normalizarDataProva(
+      fluxo.cargos?['dataProva'],
+    );
+
     return Scaffold(
-      backgroundColor: const Color(0xFF02080C),
+      backgroundColor: _corFundo,
       appBar: AppBar(
-        title: const Text('Cadastrar com IA (PDF)'),
-        backgroundColor: const Color(0xFF101820),
+        title: const Text(
+          'Cadastrar com IA (PDF)',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: AppCores.fundoPrimario,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        elevation: 0,
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          if (erro != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                erro!,
-                style: const TextStyle(color: Colors.redAccent),
+          if (erro != null) _construirBannerErro(erro!),
+          if (ocupado)
+            Container(
+              margin: const EdgeInsets.only(bottom: 20),
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              decoration: BoxDecoration(
+                color: _corSuperficie,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppCores.amareloBizzu.withValues(alpha: 0.45),
+                ),
+              ),
+              child: const Column(
+                children: [
+                  CircularProgressIndicator(color: AppCores.amareloBizzu),
+                  SizedBox(height: 14),
+                  Text(
+                    'Analisando o edital...',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Isso pode levar alguns instantes.',
+                    style: TextStyle(color: _corTextoSecundario, fontSize: 13),
+                  ),
+                ],
               ),
             ),
-          if (ocupado)
-            const Column(
-              children: [
-                CircularProgressIndicator(color: AppCores.amareloBizzu),
-                SizedBox(height: 12),
-                Text('Analisando o edital...'),
-              ],
-            ),
           if (etapa == 0) ...[
-            const Text(
-              'Selecione um PDF de até 3,2 MB. A análise pode levar alguns minutos.',
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: _corSuperficie,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _corBordaSutil),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome,
+                        color: AppCores.amareloBizzu,
+                        size: 24,
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Importação inteligente de edital',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Selecione um PDF de até 3,2 MB. A análise pode levar alguns minutos.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      height: 1.45,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'A IA identifica os cargos disponíveis e extrai as matérias e assuntos para você revisar antes de salvar.',
+                    style: TextStyle(
+                      color: _corTextoSecundario,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            ElevatedButton(
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
               onPressed: ocupado ? null : selecionar,
-              child: const Text('Selecionar PDF'),
+              style: _estiloBotaoPrimario,
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Selecionar PDF'),
             ),
           ],
           if (etapa == 1) ...[
-            Text('Órgão: ${fluxo.cargos?['orgao'] ?? 'Não identificado'}'),
-            Text('Data da prova: ${fluxo.cargos?['dataProva'] ?? ''}'),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: _corSuperficie,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _corBordaSutil),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Edital analisado',
+                    style: TextStyle(
+                      color: AppCores.amareloBizzu,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Órgão: ${fluxo.cargos?['orgao'] ?? 'Não identificado'}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Data da prova: ${dataEdital.isEmpty ? 'Não informada' : dataEdital}',
+                    style: const TextStyle(
+                      color: _corTextoSecundario,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: busca,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Buscar cargo'),
-            ),
-            ...cargos.map(
-              (item) => ListTile(
-                title: Text('${item['nome'] ?? ''}'),
-                subtitle: Text('${item['nivel'] ?? ''}'),
-                onTap: ocupado ? null : () => extrair('${item['nome'] ?? ''}'),
+              style: const TextStyle(color: Colors.white),
+              cursorColor: AppCores.amareloBizzu,
+              decoration: _decoracaoCampo(
+                'Buscar cargo',
+                hint: 'Digite para filtrar os cargos',
+                icone: Icons.search,
               ),
             ),
-            if (fluxo.cargoAlvo != null)
-              TextButton(
+            const SizedBox(height: 16),
+            const Text(
+              'Selecione o cargo desejado',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (cargos.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'Nenhum cargo encontrado para este filtro.',
+                  style: TextStyle(color: _corTextoSecundario, fontSize: 14),
+                ),
+              ),
+            ...cargos.map((item) {
+              final nomeCargo = '${item['nome'] ?? ''}';
+              final nivel = '${item['nivel'] ?? ''}'.trim();
+              final selecionado = fluxo.cargoAlvo == nomeCargo;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: _corSuperficie,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: selecionado
+                        ? AppCores.amareloBizzu
+                        : _corBordaSutil,
+                    width: selecionado ? 2 : 1,
+                  ),
+                ),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(
+                    Icons.work_outline,
+                    color: selecionado
+                        ? AppCores.amareloBizzu
+                        : _corTextoSecundario,
+                  ),
+                  title: Text(
+                    nomeCargo,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  subtitle: nivel.isEmpty
+                      ? null
+                      : Text(
+                          nivel,
+                          style: const TextStyle(
+                            color: _corTextoSecundario,
+                            fontSize: 13,
+                          ),
+                        ),
+                  trailing: Icon(
+                    Icons.chevron_right,
+                    color: selecionado
+                        ? AppCores.amareloBizzu
+                        : _corTextoSecundario,
+                  ),
+                  onTap: ocupado ? null : () => extrair(nomeCargo),
+                ),
+              );
+            }),
+            if (fluxo.cargoAlvo != null) ...[
+              const SizedBox(height: 8),
+              ElevatedButton.icon(
                 onPressed: ocupado ? null : () => extrair(fluxo.cargoAlvo!),
-                child: const Text('Tentar novamente o cargo selecionado'),
+                style: _estiloBotaoPrimario,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tentar novamente o cargo selecionado'),
               ),
+            ],
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: ocupado
+                  ? null
+                  : () => setState(() {
+                      erro = null;
+                      etapa = 0;
+                    }),
+              style: _estiloBotaoSecundario,
+              icon: const Icon(Icons.upload_file),
+              label: const Text('Selecionar outro PDF'),
+            ),
           ],
           if (etapa == 2) ...[
             TextField(
               controller: orgao,
-              decoration: const InputDecoration(labelText: 'Órgão'),
+              style: const TextStyle(color: Colors.white),
+              cursorColor: AppCores.amareloBizzu,
+              decoration: _decoracaoCampo(
+                'Órgão',
+                hint: 'Nome do órgão ou banca',
+                icone: Icons.account_balance,
+              ),
             ),
+            const SizedBox(height: 14),
             TextField(
               controller: cargo,
-              decoration: const InputDecoration(labelText: 'Cargo'),
+              style: const TextStyle(color: Colors.white),
+              cursorColor: AppCores.amareloBizzu,
+              decoration: _decoracaoCampo(
+                'Cargo',
+                hint: 'Cargo do concurso',
+                icone: Icons.work_outline,
+              ),
             ),
+            const SizedBox(height: 14),
             TextField(
               controller: data,
               readOnly: true,
               onTap: escolherData,
-              decoration: const InputDecoration(labelText: 'Data da prova'),
+              style: const TextStyle(color: Colors.white),
+              cursorColor: AppCores.amareloBizzu,
+              decoration: _decoracaoCampo(
+                'Data da prova',
+                hint: 'Selecione a data',
+                icone: Icons.calendar_month,
+              ),
             ),
             for (final aviso
                 in fluxo.detalhes?['avisosCompletude'] as List? ?? [])
-              if (aviso is String)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    aviso,
-                    style: const TextStyle(color: Colors.orangeAccent),
+              if (aviso is String && aviso.trim().isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orangeAccent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.orangeAccent.withValues(alpha: 0.55),
+                    ),
                   ),
-                ),
-            const SizedBox(height: 16),
-            const Text(
-              'Matérias e assuntos',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            ...materias.keys.toList().map(
-              (nome) => ExpansionTile(
-                title: Text('$nome (${materias[nome]!.length} assuntos)'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => setState(() => materias.remove(nome)),
-                ),
-                children: materias[nome]!
-                    .toList()
-                    .map(
-                      (assunto) => ListTile(
-                        title: Text(assunto),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () =>
-                              setState(() => materias[nome]!.remove(assunto)),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        color: Colors.orangeAccent,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          aviso,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            height: 1.35,
+                          ),
                         ),
                       ),
-                    )
-                    .toList(),
-              ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Matérias e assuntos',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  '${materias.length} ${materias.length == 1 ? 'matéria' : 'matérias'}',
+                  style: const TextStyle(
+                    color: _corTextoSecundario,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ),
-            ElevatedButton(
+            const SizedBox(height: 10),
+            ...materias.keys.toList().map((nome) {
+              final assuntos = materias[nome]!;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Theme(
+                  data: Theme.of(
+                    context,
+                  ).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    controlAffinity: ListTileControlAffinity.leading,
+                    backgroundColor: _corSuperficie,
+                    collapsedBackgroundColor: _corSuperficie,
+                    iconColor: AppCores.amareloBizzu,
+                    collapsedIconColor: _corTextoSecundario,
+                    textColor: AppCores.amareloBizzu,
+                    collapsedTextColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(
+                        color: AppCores.amareloBizzu,
+                        width: 1.5,
+                      ),
+                    ),
+                    collapsedShape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: _corBordaSutil),
+                    ),
+                    title: Text(
+                      nome,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${assuntos.length} ${assuntos.length == 1 ? 'assunto' : 'assuntos'}',
+                      style: const TextStyle(
+                        color: _corTextoSecundario,
+                        fontSize: 13,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.redAccent,
+                      ),
+                      tooltip: 'Remover matéria',
+                      onPressed: () => setState(() => materias.remove(nome)),
+                    ),
+                    children: [
+                      const Divider(color: Colors.white12, height: 1),
+                      ...assuntos.toList().map(
+                        (assunto) => ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.only(
+                            left: 20,
+                            right: 8,
+                          ),
+                          title: Text(
+                            assunto,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(
+                              Icons.close,
+                              color: _corTextoSecundario,
+                              size: 18,
+                            ),
+                            tooltip: 'Remover assunto',
+                            onPressed: () =>
+                                setState(() => materias[nome]!.remove(assunto)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
               onPressed: ocupado ? null : salvar,
-              child: const Text('Salvar concurso'),
+              style: _estiloBotaoPrimario,
+              icon: const Icon(Icons.check),
+              label: const Text('Salvar concurso'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: ocupado
+                  ? null
+                  : () => setState(() {
+                      erro = null;
+                      etapa = 1;
+                    }),
+              style: _estiloBotaoSecundario,
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('Voltar para os cargos'),
             ),
           ],
         ],

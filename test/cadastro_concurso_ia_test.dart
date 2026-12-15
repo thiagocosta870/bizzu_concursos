@@ -89,6 +89,71 @@ void main() {
     );
   });
 
+  test('extrai mensagem amigável do campo erro em HTTP 422', () async {
+    final repo = EditalIaRepository(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({'erro': 'PDF não parece ser um edital de concurso.'}),
+          422,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+      token: () async => 'token',
+    );
+    await expectLater(
+      repo.buscarCargos('cGRm', 'edital.pdf'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 422)
+            .having(
+              (e) => e.mensagem,
+              'mensagem',
+              'PDF não parece ser um edital de concurso.',
+            ),
+      ),
+    );
+  });
+
+  test('extrai mensagem amigável do campo message em erro HTTP', () async {
+    final repo = EditalIaRepository(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({'message': 'Arquivo PDF corrompido.'}),
+          400,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+      token: () async => 'token',
+    );
+    await expectLater(
+      repo.extrairCargo('cGRm', 'edital.pdf', 'Cargo'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 400)
+            .having((e) => e.mensagem, 'mensagem', 'Arquivo PDF corrompido.'),
+      ),
+    );
+  });
+
+  test('usa fallback HTTP XXX quando corpo não tem mensagem', () async {
+    final repo = EditalIaRepository(
+      client: MockClient((_) async => http.Response('Internal Error', 502)),
+      token: () async => 'token',
+    );
+    await expectLater(
+      repo.buscarCargos('cGRm', 'edital.pdf'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 502)
+            .having(
+              (e) => e.mensagem,
+              'mensagem',
+              'Falha na extração (HTTP 502).',
+            ),
+      ),
+    );
+  });
+
   test('controller retém PDF e cargo para nova tentativa', () async {
     var tentativas = 0;
     final repo = _RepoFake(() => tentativas++);

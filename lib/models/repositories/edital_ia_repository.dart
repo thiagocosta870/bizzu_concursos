@@ -98,8 +98,9 @@ class EditalIaRepository {
       );
     }
     if (resposta.statusCode != 200) {
+      final mensagemApi = _extrairMensagemErro(resposta.bodyBytes);
       throw ApiException(
-        'Falha na extração (HTTP ${resposta.statusCode}).',
+        mensagemApi ?? 'Falha na extração (HTTP ${resposta.statusCode}).',
         statusCode: resposta.statusCode,
       );
     }
@@ -110,5 +111,20 @@ class EditalIaRepository {
       // Resposta inválida; sem exibir o corpo, que pode conter dados pessoais.
     }
     throw const ApiException('Resposta inválida da API. Tente novamente.');
+  }
+
+  String? _extrairMensagemErro(Uint8List bodyBytes) {
+    try {
+      final dados = jsonDecode(utf8.decode(bodyBytes, allowMalformed: true));
+      if (dados is Map) {
+        final bruto = dados['erro'] ?? dados['message'];
+        if (bruto is String && bruto.trim().isNotEmpty) {
+          return bruto.trim();
+        }
+      }
+    } catch (_) {
+      // Corpo não é JSON válido; usa fallback HTTP.
+    }
+    return null;
   }
 }
