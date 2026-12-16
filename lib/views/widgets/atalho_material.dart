@@ -235,8 +235,10 @@ class AtalhoMaterial extends StatelessWidget {
     }
     final escolhido = await showModalBottomSheet<MaterialEstudoModel>(
       context: context,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF101820),
       builder: (sheetContext) => SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

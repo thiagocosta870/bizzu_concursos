@@ -2,11 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
+import 'package:bizzu_concursos/views/widgets/auth_gate.dart';
 
 class LoginController {
   final formKey = GlobalKey<FormState>();
   final emailController = TextEditingController();
   final senhaController = TextEditingController();
+
+  final Future<void> Function()? autenticarGoogle;
+  final bool Function()? possuiUsuarioAutenticado;
+  final void Function(BuildContext context)? navegarPosLogin;
+
+  LoginController({
+    this.autenticarGoogle,
+    this.possuiUsuarioAutenticado,
+    this.navegarPosLogin,
+  });
 
   void _mostrarMensagem(BuildContext context, String mensagem, Color cor) {
     ScaffoldMessenger.of(
@@ -15,7 +26,15 @@ class LoginController {
   }
 
   void _abrirSessao(BuildContext context) {
-    Navigator.of(context).popUntil((rota) => rota.isFirst);
+    final autenticado =
+        possuiUsuarioAutenticado?.call() ??
+        FirebaseAuth.instance.currentUser != null;
+    if (!autenticado || !context.mounted) return;
+    if (navegarPosLogin != null) {
+      navegarPosLogin!(context);
+      return;
+    }
+    AuthGate.navegarParaRaiz(context);
   }
 
   Future<void> entrarComEmail(BuildContext context) async {
@@ -37,7 +56,6 @@ class LoginController {
         senhaController.clear();
 
         if (!context.mounted) return;
-
         _abrirSessao(context);
       } on FirebaseAuthException catch (e) {
         String mensagem = 'Não foi possível fazer login.';
@@ -57,32 +75,27 @@ class LoginController {
 
   Future<void> entrarComGoogle(BuildContext context) async {
     try {
-      await GoogleSignIn.instance.initialize();
-      final GoogleSignInAccount googleUser = await GoogleSignIn.instance
-          .authenticate();
-      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
+      if (autenticarGoogle != null) {
+        await autenticarGoogle!();
+      } else {
+        await GoogleSignIn.instance.initialize();
+        final GoogleSignInAccount googleUser = await GoogleSignIn.instance
+            .authenticate();
+        final GoogleSignInAuthentication googleAuth = googleUser.authentication;
 
-      final clientAuth = await googleUser.authorizationClient.authorizeScopes([
-        'email',
-      ]);
+        final clientAuth = await googleUser.authorizationClient.authorizeScopes(
+          ['email'],
+        );
 
-      final AuthCredential credential = GoogleAuthProvider.credential(
-        idToken: googleAuth.idToken,
-        accessToken: clientAuth.accessToken,
-      );
+        final AuthCredential credential = GoogleAuthProvider.credential(
+          idToken: googleAuth.idToken,
+          accessToken: clientAuth.accessToken,
+        );
 
-      await FirebaseAuth.instance.signInWithCredential(credential);
-
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Login com Google realizado com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
-      );
+        await FirebaseAuth.instance.signInWithCredential(credential);
+      }
 
       if (!context.mounted) return;
-
       _mostrarMensagem(
         context,
         'Login com Google realizado com sucesso!',
@@ -91,7 +104,9 @@ class LoginController {
 
       _abrirSessao(context);
     } catch (_) {
-      await FirebaseAuth.instance.signOut();
+      if (autenticarGoogle == null) {
+        await AuthGate.encerrarSessao();
+      }
       if (!context.mounted) return;
 
       _mostrarMensagem(context, 'Erro ao conectar Google.', Colors.red);
@@ -122,10 +137,9 @@ class LoginController {
       );
 
       if (!context.mounted) return;
-
       _abrirSessao(context);
     } catch (_) {
-      await FirebaseAuth.instance.signOut();
+      await AuthGate.encerrarSessao();
       if (!context.mounted) return;
 
       _mostrarMensagem(context, 'Erro ao conectar Facebook.', Colors.red);

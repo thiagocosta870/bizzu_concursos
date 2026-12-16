@@ -115,6 +115,8 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['categoria'], 'edital');
           expect(body['assunto'], 'Novo edital');
+          expect(body['mensagem'], 'Por favor adicionar edital X');
+          expect(body.keys, containsAll(['categoria', 'assunto', 'mensagem']));
           return http.Response(
             jsonEncode({
               'id': 'c2',
@@ -146,6 +148,8 @@ void main() {
 
         if (request.method == 'POST' &&
             request.url.path == '/usuarios/suporte/chamados/c2/mensagens') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body, {'mensagem': 'Réplica'});
           return http.Response(
             jsonEncode({
               'mensagem': {'id': 'm2', 'autor': 'usuario', 'texto': 'Réplica'},
@@ -190,6 +194,112 @@ void main() {
         'GET /usuarios/suporte/chamados/c2',
         'POST /usuarios/suporte/chamados/c2/mensagens',
       ]);
+    });
+
+    test(
+      'envia até 10000 caracteres no campo mensagem das duas rotas',
+      () async {
+        final textoLongo = 'a' * 10000;
+        final corpos = <Map<String, dynamic>>[];
+        final repo = SuporteRepository(
+          client: MockClient((request) async {
+            corpos.add(jsonDecode(request.body) as Map<String, dynamic>);
+            if (request.url.path.endsWith('/mensagens')) {
+              return http.Response(
+                jsonEncode({
+                  'id': 'm1',
+                  'autor': 'usuario',
+                  'texto': textoLongo,
+                }),
+                201,
+              );
+            }
+            return http.Response(
+              jsonEncode({
+                'id': 'c1',
+                'categoria': 'duvida',
+                'assunto': 'Teste',
+              }),
+              201,
+            );
+          }),
+          token: () async => 'token',
+          uid: () => 'uid-1',
+        );
+        final controller = SuporteController(repository: repo);
+
+        await controller.abrirChamado(
+          categoria: 'duvida',
+          assunto: 'Teste',
+          mensagem: textoLongo,
+        );
+        await controller.enviarMensagem(chamadoId: 'c1', mensagem: textoLongo);
+
+        expect(corpos, hasLength(2));
+        expect(corpos[0], {
+          'categoria': 'duvida',
+          'assunto': 'Teste',
+          'mensagem': textoLongo,
+        });
+        expect(corpos[1], {'mensagem': textoLongo});
+      },
+    );
+
+    test('valida o intervalo de caracteres antes de enviar', () async {
+      var requisicoes = 0;
+      final controller = SuporteController(
+        repository: SuporteRepository(
+          client: MockClient((_) async {
+            requisicoes++;
+            return http.Response('{}', 200);
+          }),
+          token: () async => 'token',
+          uid: () => 'uid-1',
+        ),
+      );
+
+      for (final texto in ['', 'a', 'a' * 10001]) {
+        await expectLater(
+          controller.abrirChamado(
+            categoria: 'duvida',
+            assunto: 'Teste',
+            mensagem: texto,
+          ),
+          throwsFormatException,
+        );
+        await expectLater(
+          controller.enviarMensagem(chamadoId: 'c1', mensagem: texto),
+          throwsFormatException,
+        );
+      }
+      expect(requisicoes, 0);
+    });
+
+    test('aceita mensagem vazia quando há imagem anexada', () async {
+      final repo = _RepositorioSuporteCaptura();
+      final controller = SuporteController(repository: repo);
+      final imagem = AnexoPreparado(
+        bytes: Uint8List.fromList([1, 2, 3]),
+        nomeArquivo: 'print.jpg',
+        extensao: 'jpg',
+        tipo: 'imagem',
+        mimeType: 'image/jpeg',
+      );
+
+      await controller.abrirChamado(
+        categoria: 'bug',
+        assunto: 'Print',
+        mensagem: '',
+        imagens: [imagem],
+      );
+      await controller.enviarMensagem(
+        chamadoId: 'c1',
+        mensagem: '',
+        imagens: [imagem],
+      );
+
+      expect(repo.mensagens, ['', '']);
+      expect(repo.imagensPorEnvio, [1, 1]);
     });
 
     test('trata HTTP 429 e extrai erro/message do JSON', () async {
@@ -270,4 +380,49 @@ void main() {
       );
     });
   });
+}
+
+class _RepositorioSuporteCaptura extends SuporteRepository {
+  _RepositorioSuporteCaptura()
+    : super(
+        client: MockClient((_) async => http.Response('{}', 200)),
+        token: () async => 'token',
+        uid: () => 'uid-1',
+      );
+
+  final mensagens = <String>[];
+  final imagensPorEnvio = <int>[];
+
+  @override
+  Future<SuporteChamadoModel> criarChamado({
+    required String categoria,
+    required String assunto,
+    required String mensagem,
+    List<AnexoPreparado> imagens = const [],
+    void Function(double progresso)? aoProgredir,
+  }) async {
+    mensagens.add(mensagem);
+    imagensPorEnvio.add(imagens.length);
+    return SuporteChamadoModel.fromJson({
+      'id': 'c1',
+      'categoria': categoria,
+      'assunto': assunto,
+    });
+  }
+
+  @override
+  Future<SuporteMensagemModel> enviarMensagem({
+    required String chamadoId,
+    required String mensagem,
+    List<AnexoPreparado> imagens = const [],
+    void Function(double progresso)? aoProgredir,
+  }) async {
+    mensagens.add(mensagem);
+    imagensPorEnvio.add(imagens.length);
+    return SuporteMensagemModel.fromJson({
+      'id': 'm1',
+      'autor': 'usuario',
+      'texto': mensagem,
+    });
+  }
 }

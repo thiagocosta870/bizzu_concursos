@@ -7,14 +7,17 @@ import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/esqueci_senha_view.dart';
 
 class LoginView extends StatefulWidget {
-  const LoginView({super.key});
+  final LoginController? controller;
+
+  const LoginView({super.key, this.controller});
 
   @override
   State<LoginView> createState() => _LoginViewState();
 }
 
 class _LoginViewState extends State<LoginView> {
-  final LoginController _controller = LoginController();
+  late final LoginController _controller =
+      widget.controller ?? LoginController();
   bool _isLoading = false;
   bool _ocultarSenha = true;
 
@@ -90,7 +93,7 @@ class _LoginViewState extends State<LoginView> {
 
   Widget _buildLoadingOverlay() {
     return Container(
-      color: Colors.black.withOpacity(0.6),
+      color: Colors.black.withValues(alpha: 0.6),
       child: const Center(
         child: CircularProgressIndicator.adaptive(
           valueColor: AlwaysStoppedAnimation<Color>(AppCores.amareloBizzu),

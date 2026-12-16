@@ -76,16 +76,123 @@ void main() {
     );
   });
 
-  test('traduz 429 em limite diário', () async {
-    final repo = EditalIaRepository(
+  test('traduz 429 com USER_AI_DAILY_LIMIT em limite diário', () async {
+    for (final corpo in [
+      jsonEncode({'codigo': 'USER_AI_DAILY_LIMIT'}),
+      jsonEncode({'code': 'USER_AI_DAILY_LIMIT'}),
+    ]) {
+      final repo = EditalIaRepository(
+        client: MockClient((_) async => http.Response(corpo, 429)),
+        token: () async => 'token',
+      );
+      await expectLater(
+        repo.buscarCargos('cGRm', 'edital.pdf'),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'status', 429)
+              .having(
+                (e) => e.mensagem,
+                'mensagem',
+                'Limite diário de extrações com IA atingido. Tente novamente amanhã.',
+              ),
+        ),
+      );
+    }
+  });
+
+  test('429 sem USER_AI_DAILY_LIMIT usa mensagem da API ou fallback ocupado', () async {
+    final repoComMensagem = EditalIaRepository(
       client: MockClient(
-        (_) async => http.Response('{"code":"USER_AI_DAILY_LIMIT"}', 429),
+        (_) async => http.Response(
+          jsonEncode({
+            'codigo': 'RATE_LIMIT_EXTERNO',
+            'erro': 'Muitas requisições no provedor de IA. Tente em 10 segundos.',
+          }),
+          429,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
       ),
       token: () async => 'token',
     );
     await expectLater(
-      repo.buscarCargos('cGRm', 'edital.pdf'),
-      throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 429)),
+      repoComMensagem.buscarCargos('cGRm', 'edital.pdf'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 429)
+            .having(
+              (e) => e.mensagem,
+              'mensagem',
+              'Muitas requisições no provedor de IA. Tente em 10 segundos.',
+            ),
+      ),
+    );
+
+    final repoSemMensagem = EditalIaRepository(
+      client: MockClient((_) async => http.Response('Too Many Requests', 429)),
+      token: () async => 'token',
+    );
+    await expectLater(
+      repoSemMensagem.buscarCargos('cGRm', 'edital.pdf'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 429)
+            .having(
+              (e) => e.mensagem,
+              'mensagem',
+              'O serviço de IA está temporariamente ocupado. Aguarde alguns segundos e tente novamente.',
+            ),
+      ),
+    );
+  });
+
+  test('503 com GEMINI_INDISPONIVEL prioriza mensagem da API ou fallback ocupado', () async {
+    final repoComMensagem = EditalIaRepository(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'codigo': 'GEMINI_INDISPONIVEL',
+            'erro': 'A IA está temporariamente indisponível. Tente em instantes.',
+          }),
+          503,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+      token: () async => 'token',
+    );
+    await expectLater(
+      repoComMensagem.extrairCargo('cGRm', 'edital.pdf', 'Cargo'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 503)
+            .having(
+              (e) => e.mensagem,
+              'mensagem',
+              'A IA está temporariamente indisponível. Tente em instantes.',
+            ),
+      ),
+    );
+
+    final repoSemMensagem = EditalIaRepository(
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode({'codigo': 'GEMINI_INDISPONIVEL'}),
+          503,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        ),
+      ),
+      token: () async => 'token',
+    );
+    await expectLater(
+      repoSemMensagem.extrairCargo('cGRm', 'edital.pdf', 'Cargo'),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 503)
+            .having(
+              (e) => e.mensagem,
+              'mensagem',
+              'O serviço de IA está temporariamente ocupado. Aguarde alguns segundos e tente novamente.',
+            ),
+      ),
     );
   });
 

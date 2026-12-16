@@ -6,16 +6,15 @@ class AceiteTermosDialog extends StatefulWidget {
 
   const AceiteTermosDialog({super.key, required this.contaSocialNova});
 
-  static Future<bool> solicitar(
+  static Future<bool?> solicitar(
     BuildContext context, {
     required bool contaSocialNova,
-  }) async {
-    return await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => AceiteTermosDialog(contaSocialNova: contaSocialNova),
-        ) ??
-        false;
+  }) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AceiteTermosDialog(contaSocialNova: contaSocialNova),
+    );
   }
 
   @override

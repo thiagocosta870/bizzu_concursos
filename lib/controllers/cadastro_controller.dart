@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import '../models/usuario_model.dart';
 import '../views/login_view.dart';
-import '../views/home_view.dart';
+import '../views/widgets/auth_gate.dart';
 import '../models/repositories/cadastro_repository.dart';
 import '../utils/i_alerta_servico.dart';
 import '../utils/alerta_snackbar.dart';
@@ -75,7 +75,7 @@ class CadastroController {
           Colors.green,
         );
 
-        await FirebaseAuth.instance.signOut();
+        await AuthGate.encerrarSessao();
 
         if (!context.mounted) return;
 
@@ -145,12 +145,11 @@ class CadastroController {
       );
 
       if (!context.mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const HomeView()),
-      );
+      if (FirebaseAuth.instance.currentUser != null) {
+        AuthGate.navegarParaRaiz(context);
+      }
     } catch (_) {
-      await FirebaseAuth.instance.signOut();
+      await AuthGate.encerrarSessao();
       if (!context.mounted) return;
       _mostrarAlertaVisual(
         context,

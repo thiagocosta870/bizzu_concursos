@@ -172,6 +172,7 @@ class _VisualizadorImagemViewState extends State<VisualizadorImagemView> {
         ],
       ),
       body: SafeArea(
+        top: false,
         child: total == 0
             ? Center(child: _erroImagem())
             : PageView.builder(

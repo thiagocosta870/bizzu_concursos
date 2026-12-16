@@ -91,16 +91,28 @@ class EditalIaRepository {
         statusCode: 401,
       );
     }
-    if (resposta.statusCode == 429) {
-      throw const ApiException(
-        'Limite diário de extrações com IA atingido. Tente novamente amanhã.',
-        statusCode: 429,
+    if (resposta.statusCode == 429 || resposta.statusCode == 503) {
+      final erroApi = _extrairErroApi(resposta.bodyBytes);
+      final limiteDiario =
+          resposta.statusCode == 429 &&
+          (erroApi.codigo == 'USER_AI_DAILY_LIMIT' ||
+              (erroApi.mensagem?.contains('USER_AI_DAILY_LIMIT') ?? false));
+      if (limiteDiario) {
+        throw const ApiException(
+          'Limite diário de extrações com IA atingido. Tente novamente amanhã.',
+          statusCode: 429,
+        );
+      }
+      throw ApiException(
+        erroApi.mensagem ??
+            'O serviço de IA está temporariamente ocupado. Aguarde alguns segundos e tente novamente.',
+        statusCode: resposta.statusCode,
       );
     }
     if (resposta.statusCode != 200) {
-      final mensagemApi = _extrairMensagemErro(resposta.bodyBytes);
+      final erroApi = _extrairErroApi(resposta.bodyBytes);
       throw ApiException(
-        mensagemApi ?? 'Falha na extração (HTTP ${resposta.statusCode}).',
+        erroApi.mensagem ?? 'Falha na extração (HTTP ${resposta.statusCode}).',
         statusCode: resposta.statusCode,
       );
     }
@@ -113,18 +125,23 @@ class EditalIaRepository {
     throw const ApiException('Resposta inválida da API. Tente novamente.');
   }
 
-  String? _extrairMensagemErro(Uint8List bodyBytes) {
+  ({String? codigo, String? mensagem}) _extrairErroApi(Uint8List bodyBytes) {
     try {
       final dados = jsonDecode(utf8.decode(bodyBytes, allowMalformed: true));
       if (dados is Map) {
-        final bruto = dados['erro'] ?? dados['message'];
-        if (bruto is String && bruto.trim().isNotEmpty) {
-          return bruto.trim();
-        }
+        final codigoBruto = dados['codigo'] ?? dados['code'];
+        final codigo = codigoBruto is String && codigoBruto.trim().isNotEmpty
+            ? codigoBruto.trim()
+            : null;
+        final msgBruta = dados['erro'] ?? dados['message'];
+        final mensagem = msgBruta is String && msgBruta.trim().isNotEmpty
+            ? msgBruta.trim()
+            : null;
+        return (codigo: codigo, mensagem: mensagem);
       }
     } catch (_) {
       // Corpo não é JSON válido; usa fallback HTTP.
     }
-    return null;
+    return (codigo: null, mensagem: null);
   }
 }

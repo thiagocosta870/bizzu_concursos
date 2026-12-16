@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:bizzu_concursos/controllers/cadastro_concurso_ia_controller.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:file_picker/file_picker.dart';
@@ -23,9 +24,15 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
   final data = TextEditingController();
   final busca = TextEditingController();
   final materias = <String, List<String>>{};
+  Uint8List? _ultimoPdfBytes;
+  String? _ultimoPdfNome;
   bool ocupado = false;
   String? erro;
   int etapa = 0;
+
+  bool get _temPdfSelecionado =>
+      fluxo.pdfBase64 != null ||
+      (_ultimoPdfBytes != null && _ultimoPdfNome != null);
 
   @override
   void dispose() {
@@ -111,9 +118,38 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
       throw const FormatException('Selecione um PDF de até 3,2 MB.');
     }
     final bytes = await arquivo.readAsBytes();
+    _ultimoPdfBytes = bytes;
+    _ultimoPdfNome = arquivo.name;
     await fluxo.selecionarPdf(bytes, arquivo.name);
     if (mounted) setState(() => etapa = 1);
   });
+
+  Future<void> _reanalisarPdfAtual() => executar(() async {
+    final bytes = _ultimoPdfBytes;
+    final nome = _ultimoPdfNome;
+    if (bytes == null || nome == null) return;
+    await fluxo.selecionarPdf(bytes, nome);
+    if (mounted) setState(() => etapa = 1);
+  });
+
+  Future<void> _reexecutarEtapaAtual() async {
+    if (ocupado) return;
+    if (etapa == 0) {
+      await _reanalisarPdfAtual();
+      return;
+    }
+    if (etapa == 1) {
+      if (fluxo.cargoAlvo != null) {
+        await extrair(fluxo.cargoAlvo!);
+      } else {
+        await _reanalisarPdfAtual();
+      }
+      return;
+    }
+    if (etapa == 2 && fluxo.cargoAlvo != null) {
+      await extrair(fluxo.cargoAlvo!);
+    }
+  }
 
   Future<void> extrair(String nome) => executar(() async {
     await fluxo.extrair(nome);
@@ -177,24 +213,66 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.redAccent.withValues(alpha: 0.65)),
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 1),
-            child: Icon(Icons.error_outline, color: Colors.redAccent, size: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.error_outline,
+                  color: Colors.redAccent,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  mensagem,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              mensagem,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                height: 1.4,
+          if (_temPdfSelecionado) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: ocupado ? null : _reexecutarEtapaAtual,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppCores.amareloBizzu,
+                  foregroundColor: Colors.black,
+                  disabledBackgroundColor: AppCores.amareloBizzu.withValues(
+                    alpha: 0.35,
+                  ),
+                  disabledForegroundColor: Colors.black54,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Tentar novamente'),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -218,17 +296,38 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
       backgroundColor: _corFundo,
       appBar: AppBar(
         title: const Text(
-          'Cadastrar com IA (PDF)',
+          'Edital com IA',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         backgroundColor: AppCores.fundoPrimario,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
+        actions: [
+          if (_temPdfSelecionado) ...[
+            IconButton(
+              onPressed: ocupado ? null : _reexecutarEtapaAtual,
+              icon: const Icon(Icons.refresh, color: AppCores.amareloBizzu),
+              tooltip: etapa == 1 && fluxo.cargoAlvo != null
+                  ? 'Tentar novamente'
+                  : 'Reanalisar edital',
+            ),
+            IconButton(
+              onPressed: ocupado ? null : selecionar,
+              icon: const Icon(
+                Icons.upload_file_outlined,
+                color: Colors.white,
+              ),
+              tooltip: 'Selecionar outro PDF',
+            ),
+          ],
+        ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          children: [
           if (erro != null) _construirBannerErro(erro!),
           if (ocupado)
             Container(
@@ -661,6 +760,7 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
             ),
           ],
         ],
+        ),
       ),
     );
   }

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/controllers/perfil_controller.dart';
 import 'package:bizzu_concursos/models/textos_legais.dart';
 import 'package:bizzu_concursos/views/esqueci_senha_view.dart';
-import 'package:bizzu_concursos/views/bem_vindo_view.dart';
+import 'package:bizzu_concursos/views/widgets/auth_gate.dart';
 import 'package:bizzu_concursos/views/notificacoes_view.dart';
 import 'package:bizzu_concursos/views/suporte_view.dart';
 
@@ -295,13 +294,9 @@ class _PerfilViewState extends State<PerfilView> {
     Navigator.pop(context);
 
     if (erroExclusao == null) {
-      await FirebaseAuth.instance.signOut();
+      await AuthGate.encerrarSessao();
       if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const BemVindoView()),
-        (route) => false,
-      );
+      AuthGate.navegarParaRaiz(context);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Conta excluída com sucesso.'),

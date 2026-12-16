@@ -813,12 +813,15 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
 
     return SafeArea(
       top: false,
+      bottom: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           20,
           20,
           20,
-          MediaQuery.viewInsetsOf(context).bottom + 16,
+          MediaQuery.viewInsetsOf(context).bottom +
+              MediaQuery.viewPaddingOf(context).bottom +
+              16,
         ),
         child: SingleChildScrollView(
           child: Column(

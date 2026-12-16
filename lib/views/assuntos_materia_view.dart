@@ -157,6 +157,7 @@ class _AssuntosMateriaViewState extends State<AssuntosMateriaView> {
         ),
       ),
       body: SafeArea(
+        top: false,
         child: StreamBuilder<List<MaterialEstudoModel>>(
           stream: _materiais,
           builder: (context, materiaisSnapshot) => StreamBuilder<QuerySnapshot>(

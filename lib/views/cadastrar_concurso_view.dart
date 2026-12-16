@@ -317,8 +317,8 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
                   right: 16.0,
                   top: 24.0,
                   bottom:
-                      MediaQuery.of(context).viewInsets.bottom +
-                      MediaQuery.of(context).padding.bottom +
+                      MediaQuery.viewInsetsOf(context).bottom +
+                      MediaQuery.viewPaddingOf(context).bottom +
                       24.0,
                 ),
                 child: Column(
@@ -557,8 +557,9 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
         iconTheme: const IconThemeData(color: AppCores.amareloBizzu),
       ),
       body: SafeArea(
+        top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.fromLTRB(24.0, 24.0, 24.0, 32.0),
           child: Form(
             key: _formKey,
             child: Column(

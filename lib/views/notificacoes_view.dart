@@ -45,6 +45,7 @@ class _NotificacoesViewState extends State<NotificacoesView> {
         ),
       ),
       body: SafeArea(
+        top: false,
         child: StreamBuilder<QuerySnapshot>(
           stream: _controller.streamNotificacoes(),
           builder: (context, snapshot) {

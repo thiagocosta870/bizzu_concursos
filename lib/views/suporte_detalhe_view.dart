@@ -369,6 +369,7 @@ class _SuporteDetalheViewState extends State<SuporteDetalheView> {
         ],
       ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
             if (chamado != null)
@@ -532,10 +533,7 @@ class _SuporteDetalheViewState extends State<SuporteDetalheView> {
                 color: AppCores.amareloBizzu.withValues(alpha: 0.12),
                 child: const Text(
                   'Este chamado está marcado como resolvido. Enviar uma nova mensagem irá reabri-lo.',
-                  style: TextStyle(
-                    color: AppCores.amareloBizzu,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: AppCores.amareloBizzu, fontSize: 12),
                 ),
               ),
             if (_imagens.isNotEmpty || _preparandoImagens || _enviando)
@@ -629,8 +627,7 @@ class _SuporteDetalheViewState extends State<SuporteDetalheView> {
                     icon: Icon(
                       Icons.attach_file,
                       color:
-                          _imagens.length <
-                              SuporteRepository.maxImagensPorEnvio
+                          _imagens.length < SuporteRepository.maxImagensPorEnvio
                           ? AppCores.amareloBizzu
                           : Colors.white38,
                     ),
@@ -641,6 +638,7 @@ class _SuporteDetalheViewState extends State<SuporteDetalheView> {
                     child: TextField(
                       controller: _textoController,
                       enabled: !_enviando,
+                      maxLength: SuporteController.maxCaracteresMensagem,
                       minLines: 1,
                       maxLines: 4,
                       style: const TextStyle(color: Colors.white),

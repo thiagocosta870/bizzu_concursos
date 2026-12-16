@@ -199,6 +199,7 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
       child: const Icon(Icons.add, color: Colors.black),
     ),
     body: SafeArea(
+      top: false,
       child: Column(
         children: [
           if (widget.isTab)
@@ -344,7 +345,7 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
                     ),
                     Expanded(
                       child: ListView.builder(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
                         itemCount: itens.length,
                         itemBuilder: (context, index) {
                           final item = itens[index];

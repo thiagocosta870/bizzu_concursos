@@ -13,6 +13,8 @@ AnexoPreparado _prepararImagemSuporteEmIsolate(
 );
 
 class SuporteController {
+  static const int maxCaracteresMensagem = 10000;
+
   final SuporteRepository _repository;
 
   SuporteController({SuporteRepository? repository})
@@ -53,9 +55,7 @@ class SuporteController {
     if (assunto.trim().isEmpty) {
       throw const FormatException('Informe o assunto do chamado.');
     }
-    if (mensagem.trim().isEmpty) {
-      throw const FormatException('Descreva sua dúvida ou problema.');
-    }
+    _validarMensagem(mensagem, imagens);
     if (imagens.length > SuporteRepository.maxImagensPorEnvio) {
       throw const FormatException(
         'Você pode anexar no máximo ${SuporteRepository.maxImagensPorEnvio} imagens por chamado.',
@@ -76,9 +76,7 @@ class SuporteController {
     List<AnexoPreparado> imagens = const [],
     void Function(double progresso)? aoProgredir,
   }) async {
-    if (mensagem.trim().isEmpty && imagens.isEmpty) {
-      throw const FormatException('Digite uma mensagem ou anexe uma imagem.');
-    }
+    _validarMensagem(mensagem, imagens);
     if (imagens.length > SuporteRepository.maxImagensPorEnvio) {
       throw const FormatException(
         'Você pode anexar no máximo ${SuporteRepository.maxImagensPorEnvio} imagens por mensagem.',
@@ -90,6 +88,20 @@ class SuporteController {
       imagens: imagens,
       aoProgredir: aoProgredir,
     );
+  }
+
+  static void _validarMensagem(String mensagem, List<AnexoPreparado> imagens) {
+    final tamanho = mensagem.trim().length;
+    if (tamanho < 2 && imagens.isEmpty) {
+      throw const FormatException(
+        'A mensagem deve ter pelo menos 2 caracteres ou uma imagem anexada.',
+      );
+    }
+    if (tamanho > maxCaracteresMensagem) {
+      throw const FormatException(
+        'A mensagem deve ter no máximo $maxCaracteresMensagem caracteres.',
+      );
+    }
   }
 
   static String descreverErro(Object erro) {

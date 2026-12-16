@@ -133,6 +133,7 @@ class _TimerEstudoViewState extends State<TimerEstudoView>
               centerTitle: true,
             ),
             body: SafeArea(
+              top: false,
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,

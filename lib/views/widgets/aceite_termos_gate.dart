@@ -60,6 +60,7 @@ class _AceiteTermosGateState extends State<AceiteTermosGate> {
 
   Future<void> _solicitarAceite() async {
     if (!mounted || _modalAberto || _liberado) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     _modalAberto = true;
     final aceitou = await AceiteTermosDialog.solicitar(
       context,
@@ -67,6 +68,9 @@ class _AceiteTermosGateState extends State<AceiteTermosGate> {
     );
     _modalAberto = false;
     if (!mounted) return;
+    // Só encerra a sessão quando o usuário recusar explicitamente no modal.
+    // Se o dialog foi fechado por troca de rota (resultado null), não desloga.
+    if (aceitou == null) return;
     if (!aceitou) {
       await widget.aoSair();
       return;
@@ -91,20 +95,22 @@ class _AceiteTermosGateState extends State<AceiteTermosGate> {
   Widget build(BuildContext context) {
     if (_liberado) return widget.child;
     return Scaffold(
-      body: Center(
-        child: _carregando
-            ? const CircularProgressIndicator.adaptive()
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_erro ?? 'Confirme os termos para continuar.'),
-                  if (_erro != null)
-                    TextButton(
-                      onPressed: _verificar,
-                      child: const Text('Tentar novamente'),
-                    ),
-                ],
-              ),
+      body: SafeArea(
+        child: Center(
+          child: _carregando
+              ? const CircularProgressIndicator.adaptive()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_erro ?? 'Confirme os termos para continuar.'),
+                    if (_erro != null)
+                      TextButton(
+                        onPressed: _verificar,
+                        child: const Text('Tentar novamente'),
+                      ),
+                  ],
+                ),
+        ),
       ),
     );
   }

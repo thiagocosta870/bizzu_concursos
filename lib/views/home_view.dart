@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:bizzu_concursos/views/bem_vindo_view.dart';
+import 'package:bizzu_concursos/views/widgets/auth_gate.dart';
 import 'package:bizzu_concursos/views/widgets/card_concurso.dart';
 import 'package:bizzu_concursos/views/cadastrar_concurso_view.dart';
 import 'package:bizzu_concursos/controllers/home_controller.dart';
@@ -94,14 +94,10 @@ class _HomeViewState extends State<HomeView> {
         );
         return;
       }
-      await FirebaseAuth.instance.signOut();
+      await AuthGate.encerrarSessao();
       if (!mounted) return;
 
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const BemVindoView()),
-        (route) => false,
-      );
+      AuthGate.navegarParaRaiz(context);
     }
   }
 
@@ -319,40 +315,48 @@ class _HomeViewState extends State<HomeView> {
             : null,
         bottomNavigationBar: Container(
           decoration: const BoxDecoration(
+            color: Color(0xFF02080C),
             border: Border(top: BorderSide(color: Colors.white24, width: 0.5)),
           ),
-          child: BottomNavigationBar(
-            backgroundColor: Colors.transparent,
-            selectedItemColor: AppCores.amareloBizzu,
-            unselectedItemColor: Colors.grey,
-            currentIndex: _indiceAtual,
-            type: BottomNavigationBarType.fixed,
-            selectedFontSize: 11,
-            unselectedFontSize: 11,
-            onTap: (indice) {
-              setState(() {
-                _indiceAtual = indice;
-              });
-            },
-            items: const [
-              BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Início'),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.bar_chart),
-                label: 'Dashboard',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.history_edu),
-                label: 'Revisões',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.bookmarks_outlined),
-                label: 'Materiais',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.person),
-                label: 'Perfil',
-              ),
-            ],
+          child: SafeArea(
+            top: false,
+            child: BottomNavigationBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              selectedItemColor: AppCores.amareloBizzu,
+              unselectedItemColor: Colors.grey,
+              currentIndex: _indiceAtual,
+              type: BottomNavigationBarType.fixed,
+              selectedFontSize: 11,
+              unselectedFontSize: 11,
+              onTap: (indice) {
+                setState(() {
+                  _indiceAtual = indice;
+                });
+              },
+              items: const [
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.home),
+                  label: 'Início',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.bar_chart),
+                  label: 'Dashboard',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.history_edu),
+                  label: 'Revisões',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.bookmarks_outlined),
+                  label: 'Materiais',
+                ),
+                BottomNavigationBarItem(
+                  icon: Icon(Icons.person),
+                  label: 'Perfil',
+                ),
+              ],
+            ),
           ),
         ),
       ),

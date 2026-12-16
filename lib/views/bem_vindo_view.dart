@@ -4,7 +4,9 @@ import 'package:bizzu_concursos/views/login_view.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 
 class BemVindoView extends StatelessWidget {
-  const BemVindoView({super.key});
+  final WidgetBuilder? loginBuilder;
+
+  const BemVindoView({super.key, this.loginBuilder});
 
   Widget _criarBotaoAcesso({
     required String texto,
@@ -90,7 +92,9 @@ class BemVindoView extends StatelessWidget {
           aoPressionar: () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => const LoginView()),
+              MaterialPageRoute(
+                builder: loginBuilder ?? (context) => const LoginView(),
+              ),
             );
           },
         ),

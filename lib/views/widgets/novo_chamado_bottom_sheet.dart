@@ -34,7 +34,8 @@ class _NovoChamadoBottomSheetState extends State<NovoChamadoBottomSheet> {
 
   Future<void> _selecionarImagens() async {
     if (_enviando || _preparandoImagens) return;
-    final vagasRestantes = SuporteRepository.maxImagensPorEnvio - _imagens.length;
+    final vagasRestantes =
+        SuporteRepository.maxImagensPorEnvio - _imagens.length;
     if (vagasRestantes <= 0) {
       setState(
         () => _erro =
@@ -143,12 +144,15 @@ class _NovoChamadoBottomSheetState extends State<NovoChamadoBottomSheet> {
 
     return SafeArea(
       top: false,
+      bottom: false,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           20,
           20,
           20,
-          MediaQuery.viewInsetsOf(context).bottom + 16,
+          MediaQuery.viewInsetsOf(context).bottom +
+              MediaQuery.viewPaddingOf(context).bottom +
+              16,
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -229,6 +233,7 @@ class _NovoChamadoBottomSheetState extends State<NovoChamadoBottomSheet> {
               TextField(
                 controller: _mensagemController,
                 enabled: !_enviando,
+                maxLength: SuporteController.maxCaracteresMensagem,
                 style: const TextStyle(color: Colors.white),
                 cursorColor: AppCores.amareloBizzu,
                 maxLines: 4,
@@ -262,9 +267,7 @@ class _NovoChamadoBottomSheetState extends State<NovoChamadoBottomSheet> {
                         size: 18,
                       ),
                       label: Text(
-                        _imagens.isEmpty
-                            ? 'Anexar imagens'
-                            : 'Adicionar mais',
+                        _imagens.isEmpty ? 'Anexar imagens' : 'Adicionar mais',
                         style: const TextStyle(
                           color: AppCores.amareloBizzu,
                           fontWeight: FontWeight.bold,
@@ -328,8 +331,9 @@ class _NovoChamadoBottomSheetState extends State<NovoChamadoBottomSheet> {
                             child: InkWell(
                               onTap: _enviando
                                   ? null
-                                  : () =>
-                                        setState(() => _imagens.removeAt(index)),
+                                  : () => setState(
+                                      () => _imagens.removeAt(index),
+                                    ),
                               child: Container(
                                 padding: const EdgeInsets.all(3),
                                 decoration: BoxDecoration(

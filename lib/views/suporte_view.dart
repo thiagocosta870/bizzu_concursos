@@ -347,6 +347,7 @@ class _SuporteViewState extends State<SuporteView> {
         ),
       ),
       body: SafeArea(
+        top: false,
         child: RefreshIndicator(
           color: AppCores.amareloBizzu,
           backgroundColor: const Color(0xFF101820),
