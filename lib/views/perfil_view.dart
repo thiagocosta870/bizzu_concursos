@@ -6,6 +6,8 @@ import 'package:bizzu_concursos/views/esqueci_senha_view.dart';
 import 'package:bizzu_concursos/views/widgets/auth_gate.dart';
 import 'package:bizzu_concursos/views/notificacoes_view.dart';
 import 'package:bizzu_concursos/views/suporte_view.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/meu_plano_view.dart';
 
 class PerfilView extends StatefulWidget {
   const PerfilView({super.key});
@@ -375,7 +377,39 @@ class _PerfilViewState extends State<PerfilView> {
               ),
             ),
 
-            const SizedBox(height: 40),
+            const SizedBox(height: 24),
+            ListenableBuilder(
+              listenable: PlanoController.instance,
+              builder: (context, _) {
+                final plano = PlanoController.instance;
+                return InkWell(
+                  onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const MeuPlanoView())),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF101820),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: plano.ehPro ? AppCores.amareloBizzu : Colors.white12),
+                    ),
+                    child: Row(children: [
+                      const Icon(Icons.workspace_premium, color: AppCores.amareloBizzu),
+                      const SizedBox(width: 12),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Meu Plano', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        Text(plano.ehPro ? 'BIZZU PRO' : 'GRÁTIS',
+                          style: const TextStyle(color: AppCores.amareloBizzu, fontSize: 12, fontWeight: FontWeight.bold)),
+                        Text(plano.definicaoAtual.descricao,
+                          style: const TextStyle(color: Colors.white54, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ])),
+                      const Icon(Icons.chevron_right, color: Colors.white54),
+                    ]),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 24),
 
             const Text(
               'Gerenciamento da Conta',

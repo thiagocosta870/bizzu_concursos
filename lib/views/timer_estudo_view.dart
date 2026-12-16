@@ -3,6 +3,8 @@ import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/controllers/timer_estudo_controller.dart';
 import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
 import 'package:bizzu_concursos/views/widgets/finalizar_estudo_dialog.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class TimerEstudoView extends StatefulWidget {
   final String concursoId;
@@ -32,11 +34,19 @@ class _TimerEstudoViewState extends State<TimerEstudoView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PlanoController.instance.addListener(_quandoPlanoMuda);
+  }
+
+  void _quandoPlanoMuda() {
+    if (!PlanoController.instance.podeUsar('timerEstudos') && _controller.estaRodando) {
+      _controller.pausarTimer();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    PlanoController.instance.removeListener(_quandoPlanoMuda);
     _controller.dispose();
     super.dispose();
   }
@@ -216,9 +226,19 @@ class _TimerEstudoViewState extends State<TimerEstudoView>
                           ),
                         FloatingActionButton(
                           heroTag: 'btn_play_pause',
-                          onPressed: _controller.estaRodando
-                              ? _controller.pausarTimer
-                              : _controller.iniciarTimer,
+                          onPressed: () {
+                            if (!PlanoController.instance.podeUsar('timerEstudos')) {
+                              UpgradeProBottomSheet.exibir(context,
+                                tituloRecurso: 'Timer de estudos',
+                                descricaoBloqueio: 'O cronômetro não está incluído no seu plano atual.');
+                              return;
+                            }
+                            if (_controller.estaRodando) {
+                              _controller.pausarTimer();
+                            } else {
+                              _controller.iniciarTimer();
+                            }
+                          },
                           backgroundColor: AppCores.amareloBizzu,
                           child: Icon(
                             _controller.estaRodando

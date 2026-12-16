@@ -11,6 +11,8 @@ import 'package:bizzu_concursos/views/dashboard_view.dart';
 import 'package:bizzu_concursos/views/perfil_view.dart';
 import 'package:bizzu_concursos/views/materiais_estudo_view.dart';
 import 'package:bizzu_concursos/services/push_notification_service.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class HomeView extends StatefulWidget {
   const HomeView({super.key});
@@ -40,6 +42,19 @@ class _HomeViewState extends State<HomeView> {
         setState(() => _carregando = false);
       }
     }
+  }
+
+  Future<void> _abrirCadastroConcurso() async {
+    final plano = PlanoController.instance;
+    if (!plano.podeCriarNovoConcurso(_homeController.meusConcursos.length)) {
+      await UpgradeProBottomSheet.exibir(context,
+        tituloRecurso: 'Limite de concursos',
+        descricaoBloqueio: 'Seu plano ${plano.nomePlanoAtual} permite até ${plano.definicaoAtual.limites.concursosAtivos} concurso(s) ativo(s).');
+      return;
+    }
+    final atualizou = await Navigator.push(context,
+      MaterialPageRoute(builder: (_) => const CadastrarConcursoView()));
+    if (atualizou == true && mounted) _carregarConcursos();
   }
 
   Future<bool?> _exibirDialogoConfirmacao({
@@ -289,19 +304,10 @@ class _HomeViewState extends State<HomeView> {
         ),
 
         floatingActionButton: _indiceAtual == 0
-            ? FloatingActionButton.extended(
-                onPressed: () async {
-                  final atualizou = await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const CadastrarConcursoView(),
-                    ),
-                  );
-
-                  if (atualizou == true) {
-                    _carregarConcursos();
-                  }
-                },
+            ? ListenableBuilder(
+                listenable: PlanoController.instance,
+                builder: (context, _) => FloatingActionButton.extended(
+                onPressed: _abrirCadastroConcurso,
                 backgroundColor: AppCores.amareloBizzu,
                 icon: const Icon(Icons.add, color: Colors.black),
                 label: const Text(
@@ -311,7 +317,7 @@ class _HomeViewState extends State<HomeView> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-              )
+              ))
             : null,
         bottomNavigationBar: Container(
           decoration: const BoxDecoration(

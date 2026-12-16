@@ -6,6 +6,8 @@ import 'package:bizzu_concursos/views/timer_estudo_view.dart';
 import 'package:bizzu_concursos/controllers/material_estudo_controller.dart';
 import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class RevisoesView extends StatefulWidget {
   const RevisoesView({super.key});
@@ -222,7 +224,14 @@ class _RevisoesViewState extends State<RevisoesView> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return ListenableBuilder(
+      listenable: PlanoController.instance,
+      builder: (context, _) => !PlanoController.instance.podeUsar('revisoes')
+          ? const PlanoBloqueioCard(
+              titulo: 'Revisões',
+              descricao: 'O gestor de revisões não está incluído no seu plano atual.',
+            )
+          : SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -295,7 +304,7 @@ class _RevisoesViewState extends State<RevisoesView> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _buildRevisoes(List<MaterialEstudoModel> materiais) {

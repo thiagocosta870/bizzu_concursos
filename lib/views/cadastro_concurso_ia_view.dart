@@ -4,6 +4,10 @@ import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/models/repositories/edital_repository.dart';
+import 'package:bizzu_concursos/models/repositories/concurso_repository.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class CadastroConcursoIaView extends StatefulWidget {
   const CadastroConcursoIaView({super.key});
@@ -95,6 +99,11 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
   }
 
   Future<void> executar(Future<void> Function() tarefa) async {
+    final plano = PlanoController.instance;
+    if (!plano.podeUsar('cadastrarComIa') || plano.limiteIaExtrairDia == 0) {
+      await _abrirBloqueioIa();
+      return;
+    }
     setState(() {
       ocupado = true;
       erro = null;
@@ -102,11 +111,19 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
     try {
       await tarefa();
     } catch (e) {
-      if (mounted) setState(() => erro = fluxo.cadastro.descreverErro(e));
+      if (e is ApiException && e.mensagem == 'PLANO_RECURSO_BLOQUEADO') {
+        if (mounted) await _abrirBloqueioIa();
+      } else if (mounted) {
+        setState(() => erro = fluxo.cadastro.descreverErro(e));
+      }
     } finally {
       if (mounted) setState(() => ocupado = false);
     }
   }
+
+  Future<void> _abrirBloqueioIa() => UpgradeProBottomSheet.exibir(context,
+    tituloRecurso: 'Cadastrar com IA',
+    descricaoBloqueio: 'A extração de edital com IA não está incluída no seu plano atual.');
 
   Future<void> selecionar() => executar(() async {
     final arquivo = await FilePicker.pickFile(
@@ -193,6 +210,15 @@ class _CadastroConcursoIaViewState extends State<CadastroConcursoIaView> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) {
       throw const FormatException('Sessão expirada. Entre novamente.');
+    }
+    final atuais = await ConcursoRepository().buscarConcursos(uid, relancarErro: true);
+    if (!PlanoController.instance.podeCriarNovoConcurso(atuais.length)) {
+      if (mounted) {
+        await UpgradeProBottomSheet.exibir(context,
+          tituloRecurso: 'Limite de concursos',
+          descricaoBloqueio: 'Seu plano permite até ${PlanoController.instance.definicaoAtual.limites.concursosAtivos} concurso(s) ativo(s).');
+      }
+      return;
     }
     await fluxo.salvar(
       usuarioId: uid,

@@ -111,6 +111,9 @@ class EditalIaRepository {
     }
     if (resposta.statusCode != 200) {
       final erroApi = _extrairErroApi(resposta.bodyBytes);
+      if (erroApi.codigo == 'PLANO_RECURSO_BLOQUEADO') {
+        throw ApiException('PLANO_RECURSO_BLOQUEADO', statusCode: resposta.statusCode);
+      }
       throw ApiException(
         erroApi.mensagem ?? 'Falha na extração (HTTP ${resposta.statusCode}).',
         statusCode: resposta.statusCode,

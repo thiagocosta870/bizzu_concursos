@@ -4,11 +4,13 @@ import 'package:bizzu_concursos/models/suporte_chamado_model.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/suporte_detalhe_view.dart';
 import 'package:bizzu_concursos/views/widgets/novo_chamado_bottom_sheet.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
 
 class SuporteView extends StatefulWidget {
   final SuporteController? controller;
+  final bool solicitarPlano;
 
-  const SuporteView({super.key, this.controller});
+  const SuporteView({super.key, this.controller, this.solicitarPlano = false});
 
   @override
   State<SuporteView> createState() => _SuporteViewState();
@@ -355,6 +357,34 @@ class _SuporteViewState extends State<SuporteView> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
+              if (widget.solicitarPlano)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: const Color(0xFF101820),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppCores.amareloBizzu)),
+                  child: const Text(
+                    'Quer ativar o Bizzu Pro? Abra um novo chamado e pergunte sobre ativação e Pix. A equipe responderá por aqui.',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ListenableBuilder(
+                listenable: PlanoController.instance,
+                builder: (context, _) => PlanoController.instance.podeUsar('suportePrioritario')
+                    ? Container(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppCores.amareloBizzu.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppCores.amareloBizzu),
+                        ),
+                        child: const Text('Atendimento Prioritário Pro',
+                          style: TextStyle(color: AppCores.amareloBizzu, fontWeight: FontWeight.bold)),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               _construirFaq(),
               const SizedBox(height: 20),
               const Text(

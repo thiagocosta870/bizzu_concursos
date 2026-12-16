@@ -7,6 +7,8 @@ import 'package:bizzu_concursos/models/concurso_model.dart';
 import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 typedef SelecionadorArquivoAnexo =
     Future<({String nome, Uint8List bytes})?> Function();
@@ -223,11 +225,17 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
         0,
         (soma, item) => soma + item.tamanhoBytes,
       );
-      if (listaResultante.length > widget.controller.cotaAnexos.maxAnexos) {
-        throw FormatException(
-          'Você pode enviar no máximo ${widget.controller.cotaAnexos.maxAnexos} '
-          'arquivos conforme o limite da sua conta.',
-        );
+      final limitePlano = PlanoController.instance.temUsuario
+          ? PlanoController.instance.limiteAnexosMaterial
+          : widget.controller.cotaAnexos.maxAnexos;
+      if (limitePlano != -1 && listaResultante.length > limitePlano) {
+        if (mounted) {
+          setState(() => _preparandoAnexo = false);
+          await UpgradeProBottomSheet.exibir(context,
+            tituloRecurso: 'Limite de anexos',
+            descricaoBloqueio: 'Seu plano permite até $limitePlano anexo(s) por material.');
+        }
+        return;
       }
       if (totalBytes > widget.controller.cotaAnexos.maxBytesTotais) {
         throw FormatException(
@@ -269,6 +277,15 @@ class _NovoMaterialBottomSheetState extends State<NovoMaterialBottomSheet> {
 
   Future<void> _salvar() async {
     if (_salvando || _preparandoAnexo) return;
+    final plano = PlanoController.instance;
+    if (plano.temUsuario && (!plano.podeUsar('materiaisEstudo') ||
+        (_modoAnexo && plano.limiteAnexosMaterial != -1 &&
+          _anexosPreparados.length > plano.limiteAnexosMaterial))) {
+      await UpgradeProBottomSheet.exibir(context,
+        tituloRecurso: 'Meus Materiais',
+        descricaoBloqueio: 'Este envio excede os recursos ou limites do seu plano atual.');
+      return;
+    }
     if (_concursoId == null || _materia == null) {
       setState(() => _erro = 'Selecione um concurso e uma matéria.');
       return;

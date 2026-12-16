@@ -6,6 +6,9 @@ import 'package:bizzu_concursos/views/widgets/campo_texto_customizado.dart';
 import 'package:bizzu_concursos/views/widgets/botao_customizado.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/cadastro_concurso_ia_view.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/models/repositories/concurso_repository.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class CadastrarConcursoView extends StatefulWidget {
   final ConcursoModel? concursoParaEditar;
@@ -127,6 +130,12 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
   }
 
   Future<void> _abrirMenuDeImportacao() async {
+    if (!PlanoController.instance.podeUsar('importarCatalogoEditais')) {
+      await UpgradeProBottomSheet.exibir(context,
+        tituloRecurso: 'Catálogo oficial',
+        descricaoBloqueio: 'A importação do catálogo não está incluída no seu plano atual.');
+      return;
+    }
     setState(() => _estaCarregando = true);
 
     List<Map<String, String>> editaisDisponiveis;
@@ -475,6 +484,24 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
       return;
     }
 
+    if (widget.concursoParaEditar == null) {
+      late final List<ConcursoModel> atuais;
+      try {
+        atuais = await ConcursoRepository().buscarConcursos(usuarioId, relancarErro: true);
+      } catch (e) {
+        if (mounted) _mostrarErro(_controller.descreverErro(e));
+        return;
+      }
+      if (!mounted) return;
+      final plano = PlanoController.instance;
+      if (!plano.podeCriarNovoConcurso(atuais.length)) {
+        await UpgradeProBottomSheet.exibir(context,
+          tituloRecurso: 'Limite de concursos',
+          descricaoBloqueio: 'Seu plano ${plano.nomePlanoAtual} permite até ${plano.definicaoAtual.limites.concursosAtivos} concurso(s) ativo(s).');
+        return;
+      }
+    }
+
     setState(() => _estaCarregando = true);
 
     bool sucesso = false;
@@ -682,15 +709,19 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
                   ),
                 ),
 
-                OutlinedButton.icon(
+                ListenableBuilder(
+                  listenable: PlanoController.instance,
+                  builder: (context, _) => OutlinedButton.icon(
                   onPressed: _abrirMenuDeImportacao,
-                  icon: const Icon(
-                    Icons.file_upload_outlined,
+                  icon: Icon(
+                    PlanoController.instance.podeUsar('importarCatalogoEditais')
+                        ? Icons.file_upload_outlined : Icons.lock_outline,
                     color: AppCores.amareloBizzu,
                   ),
-                  label: const Text(
-                    'Importar Edital',
-                    style: TextStyle(
+                  label: Text(
+                    PlanoController.instance.podeUsar('importarCatalogoEditais')
+                        ? 'Importar Edital' : 'Importar Edital • PRO',
+                    style: const TextStyle(
                       color: AppCores.amareloBizzu,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -706,12 +737,21 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                ),
+                )),
 
                 if (!isEditando) ...[
                   const SizedBox(height: 12),
-                  OutlinedButton.icon(
+                  ListenableBuilder(
+                    listenable: PlanoController.instance,
+                    builder: (context, _) => OutlinedButton.icon(
                     onPressed: () async {
+                      final plano = PlanoController.instance;
+                      if (!plano.podeUsar('cadastrarComIa') || plano.limiteIaExtrairDia == 0) {
+                        await UpgradeProBottomSheet.exibir(context,
+                          tituloRecurso: 'Cadastrar com IA',
+                          descricaoBloqueio: 'A extração de edital com IA não está incluída no seu plano atual.');
+                        return;
+                      }
                       final salvo = await Navigator.push<bool>(
                         context,
                         MaterialPageRoute(
@@ -722,12 +762,16 @@ class _CadastrarConcursoViewState extends State<CadastrarConcursoView> {
                         Navigator.pop(context, true);
                       }
                     },
-                    icon: const Icon(
-                      Icons.auto_awesome,
+                    icon: Icon(
+                      PlanoController.instance.podeUsar('cadastrarComIa') &&
+                              PlanoController.instance.limiteIaExtrairDia != 0
+                          ? Icons.auto_awesome : Icons.lock_outline,
                       color: AppCores.amareloBizzu,
                     ),
-                    label: const Text('Cadastrar com IA (PDF)'),
-                  ),
+                    label: Text(PlanoController.instance.podeUsar('cadastrarComIa') &&
+                            PlanoController.instance.limiteIaExtrairDia != 0
+                        ? 'Cadastrar com IA (PDF)' : 'Cadastrar com IA (PDF) • PRO'),
+                  )),
                 ],
 
                 const SizedBox(height: 20),

@@ -5,11 +5,13 @@ import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'views/widgets/auth_gate.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  PlanoController.instance.iniciarAutenticacao();
 
   runApp(const BizzuApp());
 }

@@ -3,6 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/controllers/dashboard_controller.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class DashboardView extends StatefulWidget {
   const DashboardView({super.key});
@@ -96,7 +98,9 @@ class _DashboardViewState extends State<DashboardView> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return ListenableBuilder(
+      listenable: PlanoController.instance,
+      builder: (context, _) => SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -374,6 +378,7 @@ class _DashboardViewState extends State<DashboardView> {
                 },
               ),
 
+            if (PlanoController.instance.podeUsar('dashboardCompleto')) ...[
             const SizedBox(height: 48),
 
             const Text(
@@ -571,6 +576,10 @@ class _DashboardViewState extends State<DashboardView> {
                 );
               },
             ),
+            ] else const PlanoBloqueioCard(
+              titulo: 'Dashboard completo',
+              descricao: 'Desbloqueie os gráficos analíticos com o Bizzu Pro.',
+            ),
 
             const SizedBox(height: 48),
 
@@ -674,7 +683,7 @@ class _DashboardViewState extends State<DashboardView> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   List<PieChartSectionData> _gerarSecoesPizza(

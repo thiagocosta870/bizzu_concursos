@@ -5,6 +5,8 @@ import 'package:bizzu_concursos/models/material_estudo_model.dart';
 import 'package:bizzu_concursos/theme/appCores.dart';
 import 'package:bizzu_concursos/views/widgets/atalho_material.dart';
 import 'package:bizzu_concursos/views/widgets/novo_material_bottom_sheet.dart';
+import 'package:bizzu_concursos/controllers/plano_controller.dart';
+import 'package:bizzu_concursos/views/widgets/upgrade_pro_bottom_sheet.dart';
 
 class MateriaisEstudoView extends StatefulWidget {
   final bool isTab;
@@ -100,6 +102,12 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
   }
 
   Future<void> _novoMaterial() async {
+    if (!PlanoController.instance.podeUsar('materiaisEstudo')) {
+      await UpgradeProBottomSheet.exibir(context,
+        tituloRecurso: 'Meus Materiais',
+        descricaoBloqueio: 'A central de materiais não está incluída no seu plano atual.');
+      return;
+    }
     final salvo = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -178,7 +186,18 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: PlanoController.instance,
+    builder: (context, _) => !PlanoController.instance.podeUsar('materiaisEstudo')
+        ? Scaffold(
+            backgroundColor: const Color(0xFF02080C),
+            appBar: widget.isTab ? null : AppBar(title: const Text('Meus Materiais')),
+            body: const PlanoBloqueioCard(
+              titulo: 'Meus Materiais',
+              descricao: 'A central de materiais não está incluída no seu plano atual.',
+            ),
+          )
+        : Scaffold(
     resizeToAvoidBottomInset: false,
     backgroundColor: widget.isTab
         ? const Color(0xFF02080C)
@@ -479,5 +498,5 @@ class _MateriaisEstudoViewState extends State<MateriaisEstudoView> {
         ],
       ),
     ),
-  );
+  ));
 }
